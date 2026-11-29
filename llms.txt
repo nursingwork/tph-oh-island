@@ -16,6 +16,13 @@
 - 申請流程：洽詢 → 規劃頻率與報價 → 簽約 → 院方提供執業資格證明 → 事業單位至勞動部「全國勞工健康服務資訊管理系統」登錄備查。
 - 本科提供醫護人員實際到場的臨場服務；勞工 300 人以下、需要護理人員臨場的事業單位，本科也有護理人員可以提供。四大預防計畫由事業單位主導訂定，本科醫師提供專業評估與醫學建議，與貴公司的職護、職安人員一起完成計畫中需要醫學判斷的部分。
 
+## 常見誤解（https://nursingwork.github.io/tph-oh-island/misconceptions.html）
+- 四大計畫可以交給醫院寫嗎？（https://nursingwork.github.io/tph-oh-island/misconceptions.html#q01）：四大預防計畫是事業單位依法自行訂定的文件，需要配合公司自己的作業型態與管理方式。臨場時與貴公司的職安或人資一起檢視計畫內容和表單，提供修正方向。尚未訂定計畫的公司，可依勞動部相關指引著手，臨場時再一起討論。
+- 員工會談的內容，公司都拿得到嗎？（https://nursingwork.github.io/tph-oh-island/misconceptions.html#q02）：會談紀錄由醫院保存。公司收到的是臨場服務紀錄表中去識別化的健康管理與工作適性建議。公司如因人事安排或工時調整需要參考會談內容，可以提出需求，我們會在必要範圍內提供。
+- 工作環境危害評估要帶儀器來測嗎？（https://nursingwork.github.io/tph-oh-island/misconceptions.html#q03）：由醫護人員與貴公司的職安人員一起巡視作業現場，觀察實際作業方式，討論可能的健康危害。評估結果會用在後續的健康管理與工作適性建議。若需要環境量測數據，可參考公司既有的作業環境監測結果。
+- 四大計畫指導是辦說明會嗎？（https://nursingwork.github.io/tph-oh-island/misconceptions.html#q04）：是與職安或人資的小型討論，對照公司的計畫文件與檢核表，逐項確認執行方式。協助找出計畫內容與現場實際執行之間的落差，讓文件能真正用在工作現場。
+- 職護臨場主要就是量血壓和衛教嗎？（https://nursingwork.github.io/tph-oh-island/misconceptions.html#q05）：依《勞工健康保護規則》第9條，臨場的勞工健康服務還包括：健康檢查結果的分析與評估、健康管理；健康檢查異常者的追蹤管理與健康指導；母性健康保護、職業傷病等高風險勞工的評估與個案管理；協助雇主選配勞工從事適當的工作；健康諮詢；以及定期向雇主報告並提出勞工健康服務建議。讓公司的健康管理有系統地進行，把資源放在真正需要關注的同仁身上。
+
 ## 醫師
 - 蔡旻翰 醫師（科主任）：職業醫學科、家庭醫學科等專科醫師。
 - 林義哲 醫師（主治醫師、勞動能力減損鑑定醫師）：職業醫學科專科醫師，經營職興市場（https://ohsmart.blog/）。
@@ -34,10 +41,11 @@
 ## 頁面
 - 3D 地圖版：https://nursingwork.github.io/tph-oh-island/
 - 文字版服務說明與常見問題：https://nursingwork.github.io/tph-oh-island/services.html
+- 常見誤解（給事業單位與職護）：https://nursingwork.github.io/tph-oh-island/misconceptions.html
 - 互動工具總覽：https://nursingwork.github.io/tph-oh-island/services.html#tools
 - 臨場服務頻率試算：https://nursingwork.github.io/tph-oh-island/#calc
 - 互動演示「搬抬時的腰椎負荷」：https://nursingwork.github.io/tph-oh-island/#lift（研究摘要見 https://nursingwork.github.io/tph-oh-island/services.html#lifting）
 - 國民健康署慢性疾病風險評估平台（民眾可自行試算）：https://cdrc.hpa.gov.tw/
 - 互動工具「十年心血管風險」（國民健康署 MACE 模型，副標「火山腳下的房子」）：https://nursingwork.github.io/tph-oh-island/#cvd。本科一般健康管理以國民健康署 MACE 十年風險做整體性分級（說明見 https://nursingwork.github.io/tph-oh-island/services.html#cvd）；異常工作負荷預防依指引使用 Framingham。
 
-資料更新日期：2026-11-07
+資料更新日期：2026-11-29

@@ -627,6 +627,7 @@
     <p>職業醫學著重於預防與治療職業疾病和職業傷害。本科於民國90年12月4日成立，本院為勞動部職業傷病診治網絡醫院。本科提供職業病與傷害診治門診、企業特約臨場健康服務（工作環境危害評估、員工工作適應性評估、四大預防計畫指導、健康檢查分析與健康管理）、職業災害勞工職能復健與重返職場，以及勞動能力減損鑑定。服務對象包括企業雇主、人資與職安主管，以及勞工。企業臨場服務範圍為新北市與臺北市。</p>
     <p>地址：新北市新莊區思源路127號（醫療大樓門診區）。電話：(02) 2276-5566，企業臨場服務 分機 3242、3244；職災勞工權益、勞動能力減損鑑定 分機 3240、3245。電子郵件：om@tph.mohw.gov.tw。</p>
     <p><a href="services.html">閱讀完整的文字版服務說明與常見問題</a></p>
+    <p><a href="misconceptions.html">常見誤解：四大計畫、員工會談、工作環境危害評估、職護臨場（給事業單位與職護）</a></p>
   </section>
 
   <!-- ================= 3D WEBGL CANVAS ================= -->
@@ -9380,6 +9381,16 @@
         btn.addEventListener('click', () => { sound.playChime(); closeModal(situationModal); goToSituation(st, k); });
         li.appendChild(btn); ul.appendChild(li);
       });
+      // 給事業單位與職護：常見誤解（獨立文字頁 misconceptions.html）。和上面的情境不同，不帶路，直接開新分頁
+      {
+        const li = document.createElement('li'), a = document.createElement('a');
+        li.className = 'mt-2 pt-4 border-t border-white/10';
+        a.href = 'misconceptions.html'; a.target = '_blank'; a.rel = 'noopener';
+        a.className = 'w-full text-left bg-slate-800/70 hover:bg-slate-700/70 border border-white/10 rounded-2xl p-4 flex items-start gap-3 transition';
+        a.innerHTML = `<span class="w-9 h-9 shrink-0 rounded-xl bg-medblue-500/20 text-medblue-300 flex items-center justify-center" aria-hidden="true">${svgIcon('circle-help')}</span><span class="min-w-0"><span class="block text-sm font-bold text-white">常見誤解｜給事業單位與職護</span><span class="block text-xs text-slate-300 mt-1">四大計畫、員工會談、工作環境危害評估、職護臨場的常見疑問</span><span class="block text-[11px] text-medblue-300 mt-1">另開新分頁 → 常見誤解</span></span>`;
+        a.addEventListener('click', () => track('island_situation', { target: 'misconceptions' }));
+        li.appendChild(a); ul.appendChild(li);
+      }
       document.getElementById('situationBtn').addEventListener('click', () => { sound.playClick(); openModal(situationModal); track('island_situation_open', { from: 'button' }); });
       // 帶著情況的勞工：抽屜裡的「帶我去看看」與「我該去哪裡？」
       document.getElementById('personGoBtn').addEventListener('click', () => {
@@ -10171,8 +10182,11 @@
       const a = e.target.closest && e.target.closest('a[href]');
       if (!a) return;
       const kind = a.dataset.contact;
-      if (kind) track(`contact_${kind}`, { link_url: a.href, place: (a.closest('[role="dialog"], aside') || {}).id || 'page' });
-      else if (a.target === '_blank') track('outbound_click', { link_url: a.href });
+      const place = (a.closest('[role="dialog"], aside') || {}).id || 'page';
+      if (kind) track(`contact_${kind}`, { link_url: a.href, place });
+      else if (a.target === '_blank' && a.hostname !== location.hostname) track('outbound_click', { link_url: a.href });   // 站內頁（常見誤解等）開新分頁不算外連
+      if (kind === 'form') track('inquiry_click', { place });                                                       // 轉換事件：點諮詢表單
+      else if (kind === 'line' || kind === 'injuryLine') track('line_click', { line: kind === 'line' ? 'onsite' : 'injury', place });   // 轉換事件：點官方 LINE
     });
 
     // ---- 鍵盤：Esc 逐層關閉、空白鍵暫停巡航 ----
