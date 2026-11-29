@@ -30,6 +30,10 @@ const gaHead = `<script>try{if(localStorage.getItem('tph-ohs-noanalytics')==='1'
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-D66JKDGD3F"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-D66JKDGD3F',{allow_google_signals:false,allow_ad_personalization_signals:false});</script>`;
 // 轉換事件：點諮詢表單 inquiry_click、點官方 LINE line_click（連結以 data-contact 標記）
+// 「回到頂端」按鈕：往下捲超過約一個半螢幕才出現（短的頁面不會出現）
+const toTopCss = `.to-top{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:9999px;border:1px solid rgba(255,255,255,.15);background:rgba(15,23,42,.92);color:#e2e8f0;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.4);transition:opacity .2s,transform .2s}.to-top[hidden]{display:none}.to-top:hover{border-color:rgba(159,213,107,.6);color:#fff}.to-top:focus-visible{outline:2px solid #84c845;outline-offset:2px}`;
+const toTopHtml = `<button type="button" id="toTop" class="to-top" hidden><span aria-hidden="true">↑</span>回到頂端</button>
+  <script>(function(){var b=document.getElementById('toTop'),h=document.querySelector('h1');if(h)h.setAttribute('tabindex','-1');function u(){b.hidden=window.scrollY<window.innerHeight*1.5}window.addEventListener('scroll',u,{passive:true});u();b.addEventListener('click',function(){var r=window.matchMedia('(prefers-reduced-motion: reduce)').matches;window.scrollTo({top:0,behavior:r?'auto':'smooth'});if(h)h.focus({preventScroll:true});});})();</script>`;
 const trackJs = (page) => `<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-contact]');if(!a)return;var k=a.getAttribute('data-contact');if(k==='form')gtag('event','inquiry_click',{page:'${page}'});else if(k==='line'||k==='injuryLine')gtag('event','line_click',{line:k==='line'?'onsite':'injury',page:'${page}'});});</script>`;
 const C = D.contact;
 
@@ -108,7 +112,7 @@ const html = `<!DOCTYPE html>
   <link rel="stylesheet" href="tailwind.css">
   ${gaHead}
   <script type="application/ld+json">${JSON.stringify(jsonld)}</script>
-  <style>body{background:#060913} html{scroll-behavior:smooth} @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}</style>
+  <style>body{background:#060913} html{scroll-behavior:smooth} @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}} ${toTopCss}</style>
 </head>
 <body class="text-slate-100 font-sans">
   <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:bg-brand-500 focus:text-white focus:rounded-lg">跳到主要內容</a>
@@ -286,6 +290,7 @@ const html = `<!DOCTYPE html>
     <p>衛生福利部臺北醫院 職業醫學科 ｜ <a href="index.html" class="underline">回到 3D 地圖版</a> ｜ <a href="misconceptions.html" class="underline">常見誤解</a></p>
     <p>隱私說明：本網站使用 Google Analytics 統計匿名的瀏覽數據（例如瀏覽頁面、點擊的服務與工具），用於改善網站內容，不用於廣告。互動工具中輸入的健康數值只在您的瀏覽器中計算，不會上傳或儲存。</p>
   </footer>
+  ${toTopHtml}
   ${trackJs('services')}
 </body>
 </html>
@@ -338,6 +343,7 @@ const misHtml = `<!DOCTYPE html>
   <script type="application/ld+json">${JSON.stringify(misJsonld)}</script>
   <style>
     body{background:#060913} html{scroll-behavior:smooth} @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+    ${toTopCss}
     .mis{scroll-margin-top:16px}
     .mis summary{list-style:none;display:flex;align-items:baseline;gap:12px}
     .mis summary::-webkit-details-marker{display:none}
@@ -398,6 +404,7 @@ const misHtml = `<!DOCTYPE html>
   <footer class="max-w-4xl mx-auto px-4 py-8 text-xs text-slate-400">
     <p>衛生福利部臺北醫院 職業醫學科 ｜ <a href="index.html" class="underline">回到職醫守護島</a> ｜ <a href="services.html" class="underline">服務說明（文字版）</a></p>
   </footer>
+  ${toTopHtml}
   ${trackJs('misconceptions')}
   <script>
     // 進入本頁 faq_view；展開某一題 faq_question_open（帶題號）
