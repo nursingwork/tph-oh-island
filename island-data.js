@@ -45,7 +45,7 @@
   //   ・各島的 viewAz 是點選時的觀看方位（依可見度量測）
   const ISLAND_MODULES = [
     {
-      id: 0, type: 'core', name: '臺北醫院職業醫學科',
+      id: 0, type: 'core', name: '臺北醫院職業醫學科', short: '臺北醫院',
       officialName: '衛生福利部臺北醫院 職業醫學科',
       role: 'both', icon: 'hospital', badge: '科室介紹', color: '#0284c7',
       gridPos: { x: 0, z: 0 }, viewAz: 60,
@@ -62,7 +62,7 @@
       cta: '查看科室沿革'
     },
     {
-      id: 1, type: 'core', name: '工作環境危害評估',
+      id: 1, type: 'core', name: '工作環境危害評估', short: '危害評估',
       officialName: '服務一｜工作環境潛在危害評估',
       role: 'employer', icon: 'radar', badge: '服務一・企業', color: '#f59e0b',
       gridPos: { x: 131.76, z: 0 }, viewAz: 90,
@@ -78,7 +78,7 @@
       cta: '諮詢現場訪視'
     },
     {
-      id: 2, type: 'core', name: '員工工作適應性評估',
+      id: 2, type: 'core', name: '員工工作適應性評估', short: '適性評估',
       officialName: '服務二｜員工工作適應性評估',
       role: 'both', icon: 'scale', badge: '服務二・企業與勞工', color: '#06b6d4',
       gridPos: { x: 65.88, z: 38.04 }, viewAz: 60,
@@ -94,7 +94,7 @@
       cta: '諮詢適應性評估'
     },
     {
-      id: 3, type: 'core', name: '職業病與傷害診治',
+      id: 3, type: 'core', name: '職業病與傷害診治', short: '職業病',
       officialName: '服務三｜職業病與職業傷害診治（門診）',
       role: 'worker', icon: 'stethoscope', badge: '服務三・民眾', color: '#3b82f6',
       gridPos: { x: 65.88, z: -38.04 }, viewAz: 90,
@@ -111,7 +111,7 @@
       cta: '預約職業醫學科門診'
     },
     {
-      id: 4, type: 'core', name: '職能復健與重返職場',
+      id: 4, type: 'core', name: '職能復健與重返職場', short: '職能復健',
       officialName: '服務四｜復健與重返職場',
       role: 'worker', icon: 'accessibility', badge: '服務四・民眾', color: '#10b981',
       gridPos: { x: 0, z: 76.07 }, viewAz: 60,
@@ -127,7 +127,7 @@
       cta: '查看職能復健說明'
     },
     {
-      id: 5, type: 'core', name: '四大計畫指導與法規諮詢',
+      id: 5, type: 'core', name: '四大計畫指導與法規諮詢', short: '四大計畫',
       officialName: '服務五｜健康促進與法規教育（四大預防計畫指導）',
       role: 'employer', icon: 'clipboard-list', badge: '服務五・企業', color: '#8b5cf6',
       gridPos: { x: 131.76, z: 76.07 }, viewAz: 90,
@@ -145,7 +145,7 @@
       cta: '諮詢計畫指導'
     },
     {
-      id: 6, type: 'core', name: '健檢分析與健康管理',
+      id: 6, type: 'core', name: '健檢分析與健康管理', short: '健檢分析',
       officialName: '服務六｜公衛分析與計畫擬定',
       role: 'employer', icon: 'chart-column', badge: '服務六・企業', color: '#ec4899',
       gridPos: { x: 65.88, z: 114.11 }, viewAz: 60,
@@ -163,7 +163,7 @@
       cta: '諮詢健檢分析'
     },
     {
-      id: 7, type: 'core', name: '勞動能力減損鑑定',
+      id: 7, type: 'core', name: '勞動能力減損鑑定', short: '勞能鑑定',
       officialName: '勞動能力減損評估（車禍、職業災害）',
       role: 'both', icon: 'ruler', badge: '鑑定・民眾與企業', color: '#d97706',
       gridPos: { x: -65.88, z: 38.04 }, viewAz: 90,
@@ -482,13 +482,13 @@
   // ----------------------------------------------------------------
   const INTRO_STEPS = [
     ['每座島是一項服務',
-     '有大樓的那座是臺北醫院職業醫學科，周圍的島是本科的各項服務，外圍的小島是臨場服務的地區。點島上的名牌看說明，或按下方「服務清單」看文字版。'],
+     '有大樓的那座是臺北醫院職業醫學科，周圍的島是本科的各項服務，外圍的小島是臨場服務的地區。點島上的名牌看說明，或按下方的「清單」看文字版。'],
     ['不知道從哪裡開始？',
      '按左上角「我該去哪裡？」，選一個最接近你的情況，會直接帶你到對應的服務。島上頭頂有黃色問號的勞工也可以點，聽聽他遇到的情況。'],
     ['服務路徑',
      '左側的「服務路徑」會顯示一位勞工依序會用到的服務，「臨場服務」可以展開看五種流程。島上走動的人物也可以點，看他正在做什麼。'],
     ['依需要瀏覽',
-     '上方可切換企業或勞工身分，標示相關的服務；企業可按「企業臨場服務」查看說明與洽詢方式；忘了操作方式，可以按「？」再看一次。']
+     '上方可切換企業或勞工身分，標示相關的服務；企業可按下方的「臨場服務」查看說明與洽詢方式；忘了操作方式，可以按「？」再看一次。']
   ];
 
   // ----------------------------------------------------------------

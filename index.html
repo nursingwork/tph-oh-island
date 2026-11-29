@@ -366,6 +366,32 @@
     }
     /* [修正] 說明抽屜打開時，下方工具列讓出抽屜的寬度並改用短標籤，不再被抽屜蓋住 */
     #toolbar { transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), right 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    /* [手機] 工具列放不下時可以左右滑：還有按鈕的那一側淡出，提示可以滑動（--tb-fl／--tb-fr 由程式依捲動位置設定） */
+    @media (max-width: 767px) {
+      body:not(.drawer-open) #toolbar {
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tb-fl, 0px), #000 calc(100% - var(--tb-fr, 0px)), transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0, #000 var(--tb-fl, 0px), #000 calc(100% - var(--tb-fr, 0px)), transparent 100%);
+      }
+      /* iPhone 的輸入框字小於 16px 時，點下去會自動放大整頁；手機上一律 16px */
+      input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+      /* 心血管風險：火山圖裡的契約字太小，手機改在圖下方用文字顯示 */
+      #cvdSvg .cvd-contract, #cvdSvg .cvd-status { display: none; }
+      p.cvd-contract-html { display: block; }
+    }
+    .cvd-contract-html { display: none; margin: 0 12px 12px; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #d6a66b; color: #1f2937; font-size: 13px; line-height: 1.55; }
+    .cvd-contract-html .cvd-c-title { display: block; font-size: 12px; font-weight: 700; color: #78350f; }
+    .cvd-contract-html .cvd-c-pct { font-size: 18px; font-weight: 800; color: #b91c1c; }
+    .cvd-contract-html .cvd-c-note { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; }
+    .cvd-contract-html .cvd-c-status { display: block; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed #d6a66b; font-size: 13px; font-weight: 700; color: #9a3412; }
+    /* [手機] 觸控時把小按鈕的可點範圍加大（外觀不變）：關閉鈕、頁首按鈕、身分切換、我該去哪裡、服務路徑、工具列 */
+    @media (pointer: coarse) {
+      [data-close]:not(.absolute) { position: relative; }
+      [data-close]::before { content: ''; position: absolute; inset: -13px; }
+      #hud button, #situationBtn, #flowToggle, #toolbar > button { position: relative; }
+      #hud button::before, #situationBtn::before, #flowToggle::before, #toolbar > button::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+      /* 工具列與左上的按鈕欄有淡出遮罩，遮罩外的東西點不到：內距加 6px、外距減 6px，位置不變但能容納加大的點擊範圍 */
+      #toolbar, #flowChips { padding-top: 6px; padding-bottom: 6px; margin-top: -6px; margin-bottom: -6px; }
+    }
     body.ready #toolbar { transition-delay: 0.5s, 0.5s, 0s; }
     @media (min-width: 640px) {
       body.drawer-open #toolbar { right: 440px; }
@@ -497,6 +523,9 @@
       /* 拉遠時：服務島、小工具、人物的名牌只留圖示 */
       .pins-compact .island-pin > div { transform: scale(0.9); padding: 5px 6px; gap: 3px; border-radius: 9999px; }
       .pins-compact .island-pin > div > span:last-child { display: none; }
+      /* [手機] 全島畫面的服務島名牌顯示短名（例如「危害評估」），不再只剩圖示；和別的名牌重疊時仍縮成圖示 */
+      .pins-compact .island-pin .pin-short { display: inline; }
+      .pins-compact .pin-squeezed .pin-short { display: none; }
       .pins-compact .region-pin > div { transform: scale(0.82); }
       /* 服務路徑清單：實心底色，後面的名牌不會透出來 */
       #flowList { background: rgba(2, 6, 23, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); padding: 8px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); }
@@ -521,6 +550,14 @@
     .person-voice { margin: 0; padding: 10px 12px; border-left: 3px solid #facc15; border-radius: 0 12px 12px 0; background: rgba(250, 204, 21, 0.08); }
     .person-voice::before { content: '「'; }
     .person-voice::after { content: '」'; }
+    .pin-short { display: none; }
+    /* [手機] 直式全島畫面放不下的地區島：名牌貼在畫面左右邊緣，加箭頭指出方向，點了一樣飛過去 */
+    .pin-edge-l > .region-pin { transform: translate(0, -50%); }
+    .pin-edge-r > .region-pin { transform: translate(-100%, -50%); }
+    .pin-edge-l > .region-pin > div { transform-origin: 0 50%; }
+    .pin-edge-r > .region-pin > div { transform-origin: 100% 50%; }
+    .pin-edge-l > .region-pin > div::before { content: '←'; font-weight: 800; color: #93cdf1; }
+    .pin-edge-r > .region-pin > div::after { content: '→'; font-weight: 800; color: #93cdf1; }
     /* 名牌和別的名牌重疊時：只留圖示（不消失） */
     .pin-squeezed .island-pin > div > span:last-child, .pin-squeezed .region-pin > div > span:last-child { display: none; }
     .pin-squeezed .island-pin > div, .pin-squeezed .region-pin > div { padding: 5px 6px; gap: 3px; border-radius: 9999px; }
@@ -1351,6 +1388,7 @@
         <div class="md:col-span-3 space-y-3">
           <div class="rounded-2xl bg-slate-900/70 border border-white/10 overflow-hidden">
             <svg id="cvdSvg" viewBox="0 0 520 280" class="w-full h-auto block" role="img" aria-label="火山腳下的房子：火山的活躍程度代表未來十年發生心血管不良事件的機率"></svg>
+            <p class="cvd-contract-html" aria-hidden="true"><span id="cvdContractStatus" class="cvd-c-status"></span><span class="cvd-c-title">不動產買賣契約・特別條款</span>未來 10 年內，火山有 <span id="cvdContractPct" class="cvd-c-pct">—</span> 的機率爆發<span class="cvd-c-note">爆發時整棟房屋將被淹沒，恕不賠償。</span></p>
           </div>
           <div class="rounded-2xl bg-slate-800/70 border border-white/10 p-3.5 text-xs">
             <div class="flex items-end justify-between gap-3 flex-wrap">
@@ -1884,6 +1922,11 @@
       <a href="services.html" class="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-white/10 text-xs text-slate-200 transition">
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file-text"></use></svg>
         <span class="flex-1">文字版服務說明與常見問題</span>
+        <svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"></use></svg>
+      </a>
+      <a href="misconceptions.html" target="_blank" rel="noopener" class="mt-2 flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-white/10 text-xs text-slate-200 transition">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-circle-help"></use></svg>
+        <span class="flex-1">常見誤解（給事業單位與職護）</span>
         <svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"></use></svg>
       </a>
       <a href="#privacy" data-open-privacy class="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] text-slate-400 hover:text-white transition">
@@ -2743,7 +2786,7 @@
         mk('rect', { x: -24, y: -2, width: 12, height: 10, fill: '#bae6fd' }, h); mk('rect', { x: 12, y: -2, width: 12, height: 10, fill: '#bae6fd' }, h);
         els.houseLight = mk('rect', { x: -24, y: -2, width: 12, height: 10, fill: '#fde68a', opacity: 0.9 }, h);
         // 合約牌
-        const c = mk('g', { transform: 'translate(300 16)' });
+        const c = mk('g', { transform: 'translate(300 16)', class: 'cvd-contract' });
         mk('rect', { x: 0, y: 0, width: 204, height: 86, rx: 10, fill: '#fffbeb', stroke: '#d6a66b', 'stroke-width': 1.5 }, c);
         mk('text', { x: 12, y: 19, 'font-size': 10, fill: '#78350f', 'font-weight': 700 }, c).textContent = '不動產買賣契約・特別條款';
         mk('text', { x: 12, y: 38, 'font-size': 11, fill: '#1f2937' }, c).textContent = '未來 10 年內，火山有';
@@ -2752,7 +2795,7 @@
         els.contractTail = mk('tspan', { dx: 4 }, els.contract);
         els.contractTail.textContent = '的機率爆發';
         mk('text', { x: 12, y: 76, 'font-size': 9, fill: '#6b7280' }, c).textContent = '爆發時整棟房屋將被淹沒，恕不賠償。';
-        els.status = mk('text', { x: 250, y: 262, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#e2e8f0' });
+        els.status = mk('text', { x: 250, y: 262, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#e2e8f0', class: 'cvd-status' });
         // 100 戶
         const grid = $('cvdHouses');
         els.houses = [];
@@ -2779,6 +2822,7 @@
         els.houseLight.setAttribute('fill', a > 0.75 ? '#fca5a5' : '#fde68a');
         els.status.textContent = r >= 20 ? '火山活躍：隨時可能爆發' : r >= 10 ? '火山冒煙：明顯活動中' : r >= 5 ? '火山低度活動' : '火山休眠：安全狀態';
         els.contractPct.textContent = `${r.toFixed(1)}%`;
+        $('cvdContractPct').textContent = `${r.toFixed(1)}%`; $('cvdContractStatus').textContent = els.status.textContent;   // 手機：圖下方的文字版
       }
 
       function update() {
@@ -3275,7 +3319,7 @@
     function updateTimeTitle() {
       const btn = document.getElementById('timeCycleBtn');
       const name = document.getElementById('timePeriodName').textContent, clock = document.getElementById('taipeiClockText').textContent;
-      if (btn) btn.title = `${name}（${clock}）｜按一下切換天色`;
+      if (btn) { btn.title = `${name}（${clock}）｜按一下切換天色`; btn.setAttribute('aria-label', `天色：${name}（${clock}），按一下切換`); }
     }
     function updateTimeUI(preset) {
       document.getElementById('timeCycleIcon').innerHTML = svgIcon(preset.icon, 'icon-md');
@@ -7788,7 +7832,7 @@
             <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl ${isCenter ? 'bg-medblue-950/90 border-medblue-400/50 text-medblue-200' : 'bg-slate-900/85 border-brand-500/30 text-slate-100'} backdrop-blur-md border text-xs font-extrabold shadow-xl">
               <span class="w-2.5 h-2.5 rounded-full ${isCenter ? 'bg-medblue-400' : 'bg-brand-400'} pin-beacon"></span>
               ${svgIcon(mod.icon)}
-              <span>${mod.name}</span>
+              <span class="pin-short">${mod.short || mod.name}</span><span>${mod.name}</span>
             </div>`, `${mod.name}：查看服務詳情`,
             () => { sound.playClick(); selectModule(mod); }, worldPos, { module: mod });
         }
@@ -7908,7 +7952,7 @@
         _occIdx = (_occIdx + 1) % pinElements.length;
         const item = pinElements[_occIdx];
         let hidden = false;
-        if (item.visible && !(item.minor && _minorOff) && pinOwnerPoint(item, _occP)) {
+        if (item.visible && !item.edge && !(item.minor && _minorOff) && pinOwnerPoint(item, _occP)) {
           const dist = camera.position.distanceTo(_occP);
           _occRay.origin.copy(camera.position); _occRay.direction.subVectors(_occP, camera.position).normalize();
           for (let i = 0; i < occluderBoxes.length && !hidden; i++) {
@@ -7925,17 +7969,29 @@
     function updateIslandPins() {
       const w = viewW();
       const h = viewH();
+      const edgeOn = _pinCompact && isPortrait();   // 手機直式的全島畫面：畫面外的地區島改貼在左右邊緣
       for (let i = 0; i < pinElements.length; i++) {
         const item = pinElements[i];
         projVec.copy(item.pos).project(camera);
-        const visible = projVec.z < 1 && projVec.x > -1.15 && projVec.x < 1.15 && projVec.y > -1.15 && projVec.y < 1.15;
+        const edge = edgeOn && item.module && item.module.type === 'region' && projVec.z < 1 && Math.abs(projVec.x) > 0.98 ? Math.sign(projVec.x) : 0;
+        const visible = edge !== 0 || (projVec.z < 1 && projVec.x > -1.15 && projVec.x < 1.15 && projVec.y > -1.15 && projVec.y < 1.15);
         if (visible !== item.visible) {
           item.anchor.style.display = visible ? '' : 'none';
           item.visible = visible;
         }
+        if (edge !== (item.edge || 0)) {
+          item.anchor.classList.toggle('pin-edge-l', edge < 0);
+          item.anchor.classList.toggle('pin-edge-r', edge > 0);
+          item.edge = edge;
+          item.w = 0;
+        }
         if (!visible) continue;
-        const x = (projVec.x * 0.5 + 0.5) * w;
-        const y = (-projVec.y * 0.5 + 0.5) * h;
+        let x = (projVec.x * 0.5 + 0.5) * w;
+        let y = (-projVec.y * 0.5 + 0.5) * h;
+        if (edge) {                                  // 貼邊：左右留 8px，上下避開頁首按鈕與工具列
+          x = edge < 0 ? 8 : w - 8;
+          y = THREE.MathUtils.clamp(y, 230, h - 90);
+        }
         item.sx = x;
         item.sy = y;
         item.depth = projVec.z;
@@ -7962,7 +8018,7 @@
       for (const item of order) {
         // 小工具與人物的名牌永遠顯示：不因為和別的名牌重疊而讓位，也不會把島名擠掉
         // 全島畫面隱藏的次要名牌也不佔位置，島名才不會被擠成圖示
-        if (item.doctor || item.person || item.calc || item.lift || item.cvd || item.guide || (item.minor && _minorOff)) {
+        if (item.edge || item.doctor || item.person || item.calc || item.lift || item.cvd || item.guide || (item.minor && _minorOff)) {
           if (item.cluttered) { item.anchor.classList.remove('pin-squeezed'); item.cluttered = false; }
           continue;
         }
@@ -7979,6 +8035,21 @@
           item.anchor.classList.toggle('pin-squeezed', clash);
           item.cluttered = clash;
         }
+      }
+      // 貼在畫面邊緣的地區名牌：和服務島名牌（或彼此）重疊時往下讓開，不蓋住島名
+      for (const item of pinElements) {
+        if (!item.edge || !item.visible) continue;
+        if (!item.w) { const r = item.el.getBoundingClientRect(); item.w = r.width; item.h = r.height; }
+        const l = item.edge < 0 ? item.sx : item.sx - item.w, r = l + item.w;
+        let y = item.sy;
+        for (let k = 0; k < 4; k++) {
+          const hit = kept.find(q => l < q.r && r > q.l && y - item.h / 2 - 3 < q.b && y + item.h / 2 + 3 > q.t);
+          if (!hit) break;
+          y = hit.b + item.h / 2 + 4;
+        }
+        y = Math.min(y, viewH() - 90);
+        kept.push({ l, r, t: y - item.h / 2, b: y + item.h / 2 });
+        if (y !== item.sy) { item.sy = y; item.anchor.style.transform = `translate3d(${item.sx.toFixed(1)}px, ${y.toFixed(1)}px, 0)`; }
       }
     }
 
@@ -9411,6 +9482,20 @@
     }
 
     // 諮詢管道：以資料檔為準套用到所有按鈕（HTML 內已有預設網址，資料檔沒載入時仍可使用）
+    // [手機] 工具列可以左右滑時，還有按鈕的那一側淡出（CSS 用 --tb-fl／--tb-fr）
+    (function toolbarScrollHint() {
+      const tb = document.getElementById('toolbar');
+      if (!tb) return;
+      const update = () => {
+        const more = tb.scrollWidth - tb.clientWidth - tb.scrollLeft;
+        tb.style.setProperty('--tb-fl', tb.scrollLeft > 4 ? '28px' : '0px');
+        tb.style.setProperty('--tb-fr', more > 4 ? '64px' : '0px');
+      };
+      tb.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      if (window.ResizeObserver) new ResizeObserver(update).observe(tb);
+      update();
+    })();
     // 量測頁首實際高度，讓服務路徑列、地區卡片、巡航橫幅排在它下方（手機頁首會因螢幕寬度換行）
     (function trackHudHeight() {
       const hud = document.getElementById('hud');
@@ -9545,7 +9630,7 @@
       if (key && viewW() < 768) setFlowListOpen(false);
       if (withToast && key) {
         const sc = SCENARIOS[key];
-        showToast(`${sc.name}：${sc.stops.map(stopName).join(' → ')}`);
+        if (viewW() >= 768) showToast(`${sc.name}：${sc.stops.map(stopName).join(' → ')}`);   // 手機：下方的路徑卡片已列出每一站，提示框會蓋住卡片
         track('island_flow', { flow: sc.name });
         // 鏡頭拉近到這條路徑，才看得清楚步道上的小人
         if (camera) {
@@ -9640,6 +9725,7 @@
       bgmStateText.textContent = playing ? '音樂播放中' : (state === 'idle' ? '輕觸畫面播放' : '音樂已暫停');
       bgmToggleBtn.setAttribute('aria-pressed', String(playing));
       bgmToggleBtn.querySelector('.bgm-sr').textContent = playing ? '，按一下暫停背景音樂' : '，按一下播放背景音樂';
+      bgmToggleBtn.setAttribute('aria-label', playing ? '背景音樂播放中，按一下暫停' : '背景音樂，按一下播放');   // 手機上旁邊的文字隱藏了，名稱要自己說清楚
     }
 
     function disarmAutoUnlock() {
