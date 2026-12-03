@@ -43,6 +43,37 @@
     gtag('config', 'G-D66JKDGD3F', { allow_google_signals: false, allow_ad_personalization_signals: false });
   </script>
 
+  <!-- 季節主題（聖誕等）：主題的內容都在 themes/ 資料夾的獨立檔案；不在期間內就不下載，網站維持原始風格。
+       期間依台北時間的「月-日」判斷，每年自動重複。要新增節日：在 THEMES 加一列，再把主題檔放進 themes/。
+       預覽：網址加 ?theme=xmas（任何月份都能看）、?theme=off（期間內看原始風格）。詳見 README「季節主題」。 -->
+  <script>
+    (function () {
+      var THEMES = [
+        { id: 'xmas', name: '聖誕裝飾', from: '12-01', to: '12-31', src: 'themes/xmas.js?v=20261204' }
+      ];
+      var q = new URLSearchParams(location.search), force = q.get('theme');
+      var md = q.get('themedate') || new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 10);   // 台北時間的 MM-DD（themedate 只供測試）
+      var byId = function (id) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i]; return null; };
+      var inSeason = null;
+      THEMES.forEach(function (t) { if (!inSeason && (t.from <= t.to ? (md >= t.from && md <= t.to) : (md >= t.from || md <= t.to))) inSeason = t; });
+      var off = false;
+      try { off = localStorage.getItem('tph-ohs-theme-off') === '1'; } catch (e) { /* 隱私模式 */ }
+      var forced = force === 'off' || !!byId(force);
+      var active = force === 'off' ? null : (byId(force) || (inSeason && !off ? inSeason : null));
+      var S = window.SEASON = { themes: THEMES, inSeason: inSeason, active: active, forced: forced, theme: null, ready: null };
+      if (active) {
+        S.ready = new Promise(function (done) {
+          var el = document.createElement('script');
+          el.src = active.src;
+          el.onload = function () { done(true); };
+          el.onerror = function () { done(false); };          // 主題檔載入失敗：照常顯示原始風格
+          document.head.appendChild(el);
+          setTimeout(function () { done(false); }, 4000);     // 最多等 4 秒，不讓主題拖住網站
+        });
+      }
+    })();
+  </script>
+
   <!-- 結構化資料：讓搜尋引擎與 AI 搜尋辨識機構、科別、服務、醫師與聯絡方式（GEO／AI Overviews 布局之一） -->
   <script type="application/ld+json">
   {
@@ -626,6 +657,7 @@
     <symbol id="i-calculator" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" /></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></symbol>
     <symbol id="i-locate-fixed" viewBox="0 0 24 24"><line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" /></symbol>
+    <symbol id="i-snowflake" viewBox="0 0 24 24"><path d="M12.00 2.00 L12.00 22.00 M20.66 7.00 L3.34 17.00 M20.66 17.00 L3.34 7.00 M12.00 18.20 L9.60 21.00 M12.00 18.20 L14.40 21.00 M6.63 15.10 L3.01 14.42 M6.63 15.10 L5.41 18.58 M6.63 8.90 L5.41 5.42 M6.63 8.90 L3.01 9.58 M12.00 5.80 L14.40 3.00 M12.00 5.80 L9.60 3.00 M17.37 8.90 L20.99 9.58 M17.37 8.90 L18.59 5.42 M17.37 15.10 L18.59 18.58 M17.37 15.10 L20.99 14.42"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /><path d="M20 3v4" /><path d="M22 5h-4" /><path d="M4 17v2" /><path d="M5 18H3" /></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
@@ -887,6 +919,7 @@
     </button>
     <button id="btnFreeze" type="button" aria-pressed="false" aria-label="暫停動畫" title="暫停動畫" class="shrink-0 pointer-events-auto glass-morphism w-9 h-9 md:w-10 md:h-10 rounded-2xl text-slate-300 hover:text-white hover:border-white/30 transition flex items-center justify-center"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-pause"></use></svg></button>
     <button id="btnFx" type="button" aria-pressed="true" aria-label="畫面特效：柔光、景深與調色" title="畫面特效（柔光、景深、調色）" class="hidden shrink-0 pointer-events-auto glass-morphism w-9 h-9 md:w-10 md:h-10 rounded-2xl text-slate-300 hover:text-white hover:border-white/30 transition flex items-center justify-center"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sparkles"></use></svg></button>
+    <button id="btnSeason" type="button" aria-pressed="false" class="hidden shrink-0 pointer-events-auto glass-morphism w-9 h-9 md:w-10 md:h-10 rounded-2xl text-slate-300 hover:text-white hover:border-white/30 transition flex items-center justify-center"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-snowflake"></use></svg></button>
     <button id="btnHelp" type="button" aria-label="操作說明" title="操作說明" class="shrink-0 pointer-events-auto glass-morphism w-9 h-9 md:w-10 md:h-10 rounded-2xl text-slate-300 hover:text-white hover:border-white/30 transition flex items-center justify-center"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-circle-help"></use></svg></button>
   </footer>
 
@@ -8735,6 +8768,22 @@
       return FRAME_MS;
     }
 
+    // ---- 季節主題：場景建好後，讓主題檔（themes/*.js）加上自己的裝飾；主題出錯時不影響原本的網站 ----
+    //   主題檔要做的事：window.SEASON.theme = { id, build(), frame(t, dt) }。build 在場景建好後呼叫一次；frame 每幀在人物定位之後呼叫（暫停動畫時不呼叫）
+    let seasonFrame = null;
+    function buildSeasonTheme() {
+      const th = window.SEASON && window.SEASON.theme;
+      if (!th || typeof th.build !== 'function') return;
+      try {
+        th.build();
+        if (typeof th.frame === 'function') seasonFrame = (t, dt) => th.frame(t, dt);
+        document.body.classList.add('season-' + th.id);
+        dirty = true;
+      } catch (err) {
+        console.error('[季節主題] 建立失敗，維持原始風格：', err);
+      }
+    }
+
     function animate(now = performance.now()) {
       requestAnimationFrame(animate);
       const iv = frameInterval(now), since = now - lastDrawAt;
@@ -8778,6 +8827,7 @@
         updateDoctors(motionTime);
         if (routeArrowMat) routeArrowMat.map.offset.x -= md * 0.35;
         updateAgents(md);
+        if (seasonFrame) { try { seasonFrame(motionTime, md); } catch (err) { console.error('[季節主題] 發生錯誤，已停用：', err); seasonFrame = null; } }
       }
 
       // [新增] 按需重繪：暫停動畫且鏡頭靜止時不重繪，省電也不發燙
@@ -10356,6 +10406,24 @@
       showToast(on ? '畫面特效已開啟（柔光、景深、調色）' : '畫面特效已關閉');
       track('island_toggle', { toggle: 'fx', active: on });
     });
+    // ---- 季節主題（聖誕等）的開關：只在主題期間內出現；切換後重新載入頁面（主題檔只在開啟時下載） ----
+    (function seasonToggle() {
+      const S = window.SEASON, btn = document.getElementById('btnSeason');
+      if (!S || !S.inSeason || S.forced) return;
+      const on = !!S.active, name = S.inSeason.name;
+      btn.classList.remove('hidden');
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', `${name}：${on ? '已開啟，按一下關閉' : '已關閉，按一下開啟'}`);
+      btn.title = `${name}（${on ? '按一下關閉，回到原本的樣子' : '按一下開啟'}）`;
+      btn.classList.toggle('text-amber-300', on);
+      btn.classList.toggle('text-slate-300', !on);
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        writePref('tph-ohs-theme-off', on ? '1' : '0');
+        track('island_toggle', { toggle: 'season', active: !on, theme: S.inSeason.id });
+        location.reload();
+      });
+    })();
     document.getElementById('btnFreeze').addEventListener('click', () => {
       sound.playClick();
       setFrozen(!frozen, true);
@@ -10456,10 +10524,11 @@
       }
       setLoader(0.15, '正在建造島嶼…');
       // 讓載入畫面先畫出來，再開始建場景（建場景是同步工作，會占住主執行緒幾百毫秒）
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      const startScene = () => requestAnimationFrame(() => requestAnimationFrame(() => {
         const t0 = performance.now();
         try {
           initThree();
+          buildSeasonTheme();
           setFrozen(frozen);
           animate();
         } catch (err) {
@@ -10484,6 +10553,9 @@
           }, 2200);
         }, Math.max(0, 900 - (performance.now() - t0)));
       }));
+      // 季節主題的檔案要先載入（最多等 4 秒），場景建好時才能一起加上裝飾；沒有主題時直接開始
+      const seasonReady = window.SEASON && window.SEASON.ready;
+      if (seasonReady) seasonReady.then(startScene, startScene); else startScene();
     }
 
     // ---- 直達連結 ----
