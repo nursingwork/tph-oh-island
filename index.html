@@ -2008,6 +2008,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+  <!-- [模型] 讀取 Blender 匯出的造景模型（GLB）；載入不到時造景維持程式畫的版本 -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
 
   <!-- ================= 內容資料（服務、醫師、流線、試算規則、引導文字） ================= -->
@@ -4621,9 +4623,12 @@
     }
     const GLOW_KINDS = new Set(['glow', 'glowbox']);
 
+    let kitTag = null;                    // [模型] 正在建立哪個模型的「程式畫備援」；零件會記下這個標記，模型載入後才找得到要收起來的零件
+    const kitTagged = new Map();          // 標記 → [{ mesh, index }]（flushKit 之後才有內容）
+    const kitHiddenTags = new Set();
     function kitAdd(kind, x, y, z, sx, sy, sz, color, rotY = 0) {
       if (!kitParts.has(kind)) kitParts.set(kind, []);
-      kitParts.get(kind).push({ x, y, z, sx, sy, sz, color, rotY });
+      kitParts.get(kind).push({ x, y, z, sx, sy, sz, color, rotY, tag: kitTag });
     }
 
     function flushKit() {
@@ -4642,6 +4647,10 @@
           sc.set(it.sx, it.sy, it.sz);
           mesh.setMatrixAt(i, m.compose(p, q, sc));
           mesh.setColorAt(i, col.set(it.color).convertSRGBToLinear());
+          if (it.tag) {
+            if (!kitTagged.has(it.tag)) kitTagged.set(it.tag, []);
+            kitTagged.get(it.tag).push({ mesh, index: i });
+          }
         });
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor.needsUpdate = true;
@@ -4651,6 +4660,87 @@
         scene.add(mesh);
       });
       kitParts.clear();
+      kitHiddenTags.forEach(hideKitTag);
+    }
+
+    // =============================================================
+    // 6.2 [模型] Blender 做的造景模型（GLB，放在 assets/models/）
+    //   程式畫的舊版照常建立，當作備援：模型載入完成才把舊版的零件縮到看不見、換上模型；
+    //   載入失敗、沒有 GLTFLoader、或網址加 ?model=off 時，維持程式畫的版本（方便新舊比較）
+    //   模型不用貼圖，只用材質底色；載入後依材質合併成最多兩個網格（一般、發光），所以每個模型最多多 2 次繪製
+    //   材質名稱含「Glow」的零件（玻璃、警示燈）比照 glowbox：不受光照影響，夜間看起來會亮
+    //   名牌遮擋：島上小物件（kit）本來就不列入遮擋，模型比照辦理（高度不到 4 的東西也不算遮擋）
+    // =============================================================
+    const MODEL_OFF = new URLSearchParams(location.search).get('model') === 'off';
+    const MODEL_FILES = { ambulance: 'assets/models/ambulance.glb?v=20261217' };   // 換了模型檔要改 ?v= 的日期
+    let MODEL_MATS = null;
+
+    function hideKitTag(tag) {
+      const list = kitTagged.get(tag);
+      if (!list) { kitHiddenTags.add(tag); return; }                 // 零件還沒建立：等 flushKit 建好再收
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      list.forEach(({ mesh, index }) => { mesh.setMatrixAt(index, zero); mesh.instanceMatrix.needsUpdate = true; });
+    }
+
+    // 把載入的模型依材質合併：顏色寫進頂點色（glTF 的底色已是線性值），一般零件一個網格、發光零件一個網格
+    function buildModelMeshes(root) {
+      root.updateMatrixWorld(true);
+      const buckets = { solid: { pos: [], nrm: [], col: [], idx: [] }, glow: { pos: [], nrm: [], col: [], idx: [] } };
+      const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, col = o.material.color;
+        const b = /glow/i.test(o.material.name) ? buckets.glow : buckets.solid, base = b.pos.length / 3;
+        nm.getNormalMatrix(o.matrixWorld);
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); b.pos.push(v.x, v.y, v.z);
+          if (N) v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); else v.set(0, 1, 0);
+          b.nrm.push(v.x, v.y, v.z);
+          b.col.push(col.r, col.g, col.b);
+        }
+        if (g.index) for (let i = 0; i < g.index.count; i++) b.idx.push(base + g.index.getX(i));
+        else for (let i = 0; i < P.count; i++) b.idx.push(base + i);
+      });
+      if (!MODEL_MATS) {
+        MODEL_MATS = {
+          solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02 }),   // 和島上小物件（flushKit）同樣的質感
+          glow: new THREE.MeshBasicMaterial({ vertexColors: true })
+        };
+        MODEL_MATS.solid.userData.linear = MODEL_MATS.glow.userData.linear = true;
+      }
+      const group = new THREE.Group();
+      Object.keys(buckets).forEach(kind => {
+        const b = buckets[kind];
+        if (!b.idx.length) return;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+        geo.setIndex(b.idx);
+        const mesh = new THREE.Mesh(geo, MODEL_MATS[kind]);
+        mesh.castShadow = mesh.receiveShadow = kind === 'solid';
+        group.add(mesh);
+      });
+      root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      return group;
+    }
+
+    // 在島上座標 c 的原點放一個模型（模型的原點＝底部中心，朝向跟著 c）；fallback 是程式畫的舊版
+    function placeModel(name, c, fallback) {
+      kitTag = name;
+      try { fallback(); } finally { kitTag = null; }
+      if (MODEL_OFF || !THREE.GLTFLoader || !MODEL_FILES[name]) return;
+      const p = c.origin();
+      new THREE.GLTFLoader().load(MODEL_FILES[name], (gltf) => {
+        try {
+          const group = buildModelMeshes(gltf.scene);
+          group.position.set(p.x, c.topY, p.z);
+          group.rotation.y = c.rot;
+          scene.add(group);
+          hideKitTag(name);
+          markShadowDirty();
+        } catch (e) { console.warn('模型處理失敗，維持程式畫的版本：' + name, e); }
+      }, undefined, () => { console.warn('模型載入失敗，維持程式畫的版本：' + name); });
     }
 
     // 島上座標系：(x, z) 是相對島中心的位置，y 是離島面的高度；at() 可平移並旋轉一組零件
@@ -4674,7 +4764,8 @@
           if (onBridgeApproach(bx, bz, 3.0)) return;                                       // 也不擋住橋的引道
           bushPlacements.push({ x: bx, y: topY, z: bz, s, rot: Math.random() * 6.28 });
         },
-        at: (x, z, r = 0) => islandCtx(cx, cz, topY, ox + x * cos + z * sin, oz - x * sin + z * cos, rot + r)
+        at: (x, z, r = 0) => islandCtx(cx, cz, topY, ox + x * cos + z * sin, oz - x * sin + z * cos, rot + r),
+        origin: () => ({ x: tx(0, 0), z: tz(0, 0) })   // 這組座標的原點在世界上的位置（放模型用）
       };
       return c;
     }
@@ -4973,7 +5064,9 @@
 
       switch (mod.id) {
         case 0: // 部立臺北醫院：救護車、候診長椅、旗桿、花台
-          put(0, 0, (c) => Props.ambulance(c.at(-7, 21)));
+          // 救護車：Blender 模型（assets/models/ambulance.glb）；Props.ambulance 是程式畫的舊版，留作備援
+          //   模型的原點在外框中心，舊版零件的原點在車廂中心，車頭多凸出一截：外框中心 = 舊原點往車頭 (-2.3 + 3.25) / 2 = 0.475，占地才會重合
+          put(0, 0, (c) => placeModel('ambulance', c.at(-7 + 0.475, 21), () => Props.ambulance(c.at(-7, 21))));
           put(0, 0, (c) => { Props.bench(c.at(5, -16)); Props.bench(c.at(-5, -16)); });
           [[11.5, 20.5], [14, 19.3], [16.3, 17.8]].forEach(([x, z], i) => put(0, 0, (c) => Props.flag(c.at(x, z), ['#0ea5e9', '#14b8a6', '#f8fafc'][i])));
           [[17, -16], [-17, -16], [-20, 12.5]].forEach(([x, z]) => put(0, 0, (c) => Props.planter(c.at(x, z))));
