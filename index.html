@@ -1638,10 +1638,8 @@
             <details class="group rounded-xl bg-slate-900/50 border border-white/5 px-3 py-2">
               <summary class="cursor-pointer text-[11px] font-bold text-slate-400 hover:text-slate-200 list-none flex items-center justify-between">更多數據<span class="text-slate-500 group-open:rotate-180 transition-transform" aria-hidden="true">▾</span></summary>
               <div class="mt-2 space-y-1.5 text-[11px]">
+                <div class="flex justify-between gap-2"><span class="text-slate-400">這次搬抬的最大壓縮力</span><span id="liftPeakText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">剪力</span><span id="liftShearText" class="text-slate-200 tabular-nums"></span></div>
-                <div class="flex justify-between gap-2"><span class="text-slate-400">髖部伸展力矩</span><span id="liftMomentText" class="text-slate-200 tabular-nums text-right"></span></div>
-                <div class="h-1.5 rounded-full bg-slate-700 overflow-hidden"><div id="liftMomentBar" class="h-full rounded-full transition-all duration-300" style="width:0%;background:#84c845"></div></div>
-                <div class="flex justify-between gap-2"><span class="text-slate-400">這次搬抬的最大力矩</span><span id="liftPeakText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">腰椎總彎曲</span><span id="liftFlexText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="h-1.5 rounded-full bg-slate-700 overflow-hidden"><div id="liftFlexBar" class="h-full rounded-full transition-all duration-300" style="width:0%;background:#84c845"></div></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">德國 MDD 簡易估算</span><span id="liftCompMdd" class="text-slate-200 tabular-nums"></span></div>
@@ -1748,15 +1746,13 @@
                   <li>腰椎彎曲：剛離地時彎腰 35.9°、屈膝 25.1° <sup>[12]</sup>，之後依實測的腰部進程減少，並依各節屈伸活動範圍分配 <sup>[14]</sup>；其餘前傾由骨盆提供。</li>
                   <li>假設：原文髖角為大腿相對於骨盆，以站直時骨盆回正推算骨盆角度；手與箱子的路徑為設計值（原文未提供上肢資料），箱子在搬起途中不會被推離身體。</li>
                 </ul>
-                <p class="font-bold text-slate-100">三、髖部伸展力矩</p>
-                <p class="font-mono text-[11px] text-slate-200 bg-slate-800/70 rounded-lg px-3 py-2">M = g × Σ（節段質量 × 重心到髖的水平距離）＋ g × 物重 × 握點到髖的水平距離</p>
-                <p class="font-bold text-slate-100">四、L5/S1 壓縮力（Chaffin 懸臂式低背模型）<sup>[3][8]</sup></p>
+                <p class="font-bold text-slate-100">三、L5/S1 壓縮力（Chaffin 懸臂式低背模型）<sup>[3][8]</sup></p>
                 <p class="font-mono text-[11px] text-slate-200 bg-slate-800/70 rounded-lg px-3 py-2">① M = 上半身重 × b ＋ 物重 × h（對 L5/S1）<br>② 腹內壓 P_A = 10⁻⁴ × [43 − 0.36 × (180 − θH)] × M^1.8（mmHg，上限 150）<br>③ 腹部力 F_A = P_A × 465 cm²<br>④ 背肌力 F_m =（M − D × F_A）÷ E；E = 4.75 cm，D = 0.067 ＋ 0.082 × sin(180° − θH)<br>⑤ 壓縮力 = cos α ×（上方總重 ＋ 物重）− F_A ＋ F_m；剪力 = sin α ×（上方總重 ＋ 物重）</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>背肌力臂 4.75 cm 為勞安所委託以磁振造影量測 11 名國人受試者左右豎脊肌力臂的平均，腹部力力臂 D 與腹壓上限亦依同一報告 <sup>[3]</sup>；θH 為膝－髖－肩夾角；椎間盤平面角 α 依 Anderson 的迴歸式 <sup>[9]</sup>。</li>
                   <li>驗證：以本網站的計算程式重算勞安所報告中的兩個驗證樣本，剪力與報告完全相同，壓縮力分別相差 ＋0.7% 與 ＋8.8% <sup>[3]</sup>。</li>
                 </ul>
-                <p class="font-bold text-slate-100">五、NIOSH 搬抬指數 <sup>[10]</sup></p>
+                <p class="font-bold text-slate-100">四、NIOSH 搬抬指數 <sup>[10]</sup></p>
                 <p class="font-mono text-[11px] text-slate-200 bg-slate-800/70 rounded-lg px-3 py-2">RWL = 23 × (25 / H) × (1 − 0.003 × |V − 75|) × (0.82 + 4.5 / D) × AM × FM × CM；LI = 物重 ÷ RWL</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>NIOSH 抬舉公式是職安署《人因性危害預防計畫指引》列舉的評估方法之一 <sup>[20]</sup>。H 預設 45 cm（地面搬抬 H ≈ 25 ＋ 箱寬 ÷ 2）；箱子採最佳容器 40 × 30 cm；AM、FM、CM 取 1.0（對稱、偶爾搬、有把手）。</li>
@@ -1764,17 +1760,18 @@
                   <li>距離有兩種定義：NIOSH 的 H 從兩踝中點量到手，滑桿調整的是 H；IOSH87-H334 檢核表的 HD 從 L5/S1 量到物品 <sup>[3]</sup>。「更多數據」兩者並列。</li>
                   <li>「更多數據」另列以國人重量常數 17 kg 代入的 RWL <sup>[5]</sup>。該研究以心物法資料推算，年輕男性（99%）為 24 kg、女性（75%）為 17 kg，同時考慮男女時取 17 kg，低於 NIOSH 的 23 kg；實驗條件（指節至肩高、箱寬 36 cm）與 NIOSH 不同，僅供參考。</li>
                 </ul>
-                <p class="font-bold text-slate-100">六、判讀與對照</p>
+                <p class="font-bold text-slate-100">五、判讀與對照</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>黃線為《職業性腰椎椎間盤突出認定參考指引》的單次腰部應力參考值，男 3.2 kN、女 2.5 kN <sup>[4]</sup>；白線為 NIOSH 3400 N <sup>[11]</sup>。國內研究以 MRI 評估 553 名受試者，發現預測椎間盤突出的最佳單次閾值為男性 3000 N、女性 2800 N，也支持依性別區分判讀 <sup>[7]</sup>。判讀線與本模型來自不同研究，僅供相對比較；指引的認定還需要每日與一生的累積負荷，演示不能用來判斷是否為職業病。</li>
                   <li>國內對照：物流配送員研究（3DSSPP，平均搬運 13.8 kg）出貨作業低於 3400 N，車廂內疊貨 3532 N、配送 3847 N <sup>[6]</sup>；指引附錄二的軟體模擬（170 cm、70 kg），蹲姿 10 kg 為 2.4～2.9 kN、20 kg 為 3.8～4.2 kN <sup>[4]</sup>。三者姿勢設定不同，僅供數量級對照。</li>
                 </ul>
-                <p class="font-bold text-slate-100">七、腰椎的畫法</p>
+                <p class="font-bold text-slate-100">六、腰椎的畫法</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>椎體與椎間盤尺寸 <sup>[16][17]</sup>、頭部大小 <sup>[15]</sup>，只影響畫面；椎間盤繞中心旋轉，顏色為該節彎曲 ÷ 該節活動範圍 <sup>[14]</sup>。</li>
                 </ul>
                 <p class="font-bold text-slate-100">模型限制</p>
                 <ul class="list-disc pl-5 space-y-1">
+                  <li>身體尺寸是按比例推算：各節段的長度與質量依國人平均比例，隨輸入的身高、體重縮放，不是個人實測；搬起的姿勢採 26 名年輕男性的平均曲線，女性也套用同一組曲線。</li>
                   <li>靜態計算，未考慮搬抬速度；單一背肌模型可能高估壓縮力，靜態模型則可能低估實際負荷。</li>
                   <li>假設：背肌力臂為仰臥姿勢量得，假設適用於前彎姿勢；剛離地時手臂伸直、握點在箱高一半；椎體各節採 L1 尺寸；L5/S1 以上軀幹的重心同整段軀幹，沿肩到髖的直線計算。</li>
                   <li>搬起過程的中間影格為動畫內插，數值只供參考。</li>
@@ -2136,13 +2133,12 @@
     }
 
     // =============================================================
-    // 1.9 搬抬時的腰椎負荷：2D 側面演示
-    //   以簡化的連桿模型畫出側面人形：腳踝→膝→髖→骶骨→腰椎 L5～L1→胸椎→頭，手臂連到物品。
-    //   姿勢 0（彎腰）→ 1（屈膝）：膝蓋彎曲增加、軀幹前傾減少、腰椎彎曲由約 40° 降到約 12°
-    //   腰椎彎曲分配到五個椎間關節（下段較多），椎間盤畫成楔形：前緣壓扁、後緣張開
-    //   力矩 = 9.81 ×（上半身質量 × 上半身重心的水平距離 ＋ 物品重量 × 物品的水平距離），只顯示相對值
-    //   上半身（頭、手臂、軀幹，HAT）參數依 Winter, Biomechanics and Motor Control of Human Movement, 4th ed. (2009)：
-    //   質量 = 體重 × 0.678；重心位於髖關節（大轉子）到肩關節連線的 0.626 處；示範體重 70 kg
+    // 1.9 搬抬時的腰椎負荷：互動演示（3D；不支援 WebGL 時改用 2D 側面圖）
+    //   連桿模型：腳踝→膝→髖→L5/S1→腰椎 L5～L1→胸段→肩→頭，手臂連到箱子。
+    //   計算用的身體尺寸：節段長度、質量、重心都採勞安所國人資料（男女分列），隨輸入的身高、體重按比例縮放。
+    //   姿勢：踝、膝、軀幹、腰的角度採 Hwang 等 (2009) 的實測曲線；滑桿 30（屈膝）～90（彎腰）之間依比例混合。
+    //   結果：L5/S1 壓縮力與剪力（勞安所 IOSH87-H334 國人版 Chaffin 二維模式）、NIOSH 搬抬指數。
+    //   脊椎與頭部的尺寸、人形粗細、顏色、動畫速度只影響畫面，不參與計算。
     // =============================================================
     const LiftDemo = (() => {
       const NS = 'http://www.w3.org/2000/svg';
@@ -2167,11 +2163,11 @@
       // =====================================================================
       // 國人節段參數 [勞安所人體計測][IOSH87-H334]：長度占身高、m 占體重、com 為重心距近端（靠近心臟的關節）占節段長
       const SEG = {
-        m: { ankleH: 0.040, shank: 0.208, thigh: 0.257, trunk: 0.315, upperArm: 0.193, forearm: 0.145, hand: 0.108,
+        m: { ankleH: 0.040, shank: 0.208, thigh: 0.257, trunk: 0.315, upperArm: 0.193, forearm: 0.145,
              hn: { m: 0.0739, com: 0.496 }, trunkM: { m: 0.4496, com: 0.602 },
              ua: { m: 0.0376, com: 0.427 }, fa: { m: 0.0138, com: 0.466 }, hd: { m: 0.0060, com: 0.420 },
              elbowGrip: 306.00 / 1687.73 },                    // 男性；手肘至握拳中心 306.00 mm ÷ 身高 1687.73 mm [勞安所人體計測]
-        f: { ankleH: 0.038, shank: 0.206, thigh: 0.265, trunk: 0.309, upperArm: 0.180, forearm: 0.138, hand: 0.108,
+        f: { ankleH: 0.038, shank: 0.206, thigh: 0.265, trunk: 0.309, upperArm: 0.180, forearm: 0.138,
              hn: { m: 0.0684, com: 0.433 }, trunkM: { m: 0.4531, com: 0.527 },
              ua: { m: 0.0322, com: 0.462 }, fa: { m: 0.0089, com: 0.409 }, hd: { m: 0.0038, com: 0.537 },
              elbowGrip: 271.27 / 1563.05 }                     // 女性；271.27 mm ÷ 1563.05 mm [勞安所人體計測]
@@ -2187,7 +2183,7 @@
         stsqSquat: 30, stsqStoop: 90,                                                               // 姿勢滑桿刻度：30 = 屈膝實測曲線、90 = 彎腰實測曲線
         LC: 23, LCtw: 17 /* 國人重量常數，不分性別 */, Hmin: 25, Hmax: 63, boxLen: 40, boxH: 30,                   // [Waters][陳李1998] kg、cm
         esArm: 0.0475, faMax: 929.8, diaphragm: 465, mmHgToNcm2: 0.0133,                            // [IOSH87-H334][Chaffin] m、N、cm²、N/cm²
-        compAction: 3400, compMax: 6400, shearLimit: 1000,                                          // [NIOSH1981] N
+        compAction: 3400, compMax: 6400,                                                             // [NIOSH1981] N
         guideComp: { m: 3200, f: 2500 }, mddBase: 1800, mddPerKg: 75                                // [認定參考指引] N、N、N/kg
       };
       const abdArm = (thetaH) => 0.067 + 0.082 * Math.sin((180 - thetaH) * Math.PI / 180);          // [IOSH87-H334] 腹部力力臂 D（m）
@@ -2222,7 +2218,7 @@
           thorax: px(S.trunk * Hm * (1 - REF.l5Frac) - lumbarM),
           headNeck: px((1 - shoulderH) * Hm),                               // 頭頸段：肩到頭頂
           vh: px(REF.vbh / 1000), dm: REF.discM.map(v => px(v / 1000)), depth: px(REF.endplate / 1000),
-          ua: px(S.upperArm * Hm), fa: px(S.forearm * Hm), hand: px(S.hand * Hm),
+          ua: px(S.upperArm * Hm), fa: px(S.forearm * Hm),
           faGrip: px(S.elbowGrip * Hm),                                     // 手肘到握拳中心：勞安所實測值占身高 [勞安所人體計測]
           neck: px(Math.max(0.02, REF.chinH - shoulderH) * Hm), headR: px((1 - REF.chinH) / 2 * Hm),
           boxL: px(REF.boxLen / 100), boxH: px(REF.boxH / 100)
@@ -2266,8 +2262,8 @@
         const Hp = { x: K.x + Math.sin(th) * D.thigh, y: K.y - Math.cos(th) * D.thigh };
         return { K, Hp, thighAng: ankleDeg - kneeDeg };
       }
-      // 由骨盆傾角往上組出腰椎（L5→L1）、胸段與肩；腰椎彎曲依 [WhitePanjabi] 的活動範圍比例分配到各節；thor 為胸段額外的彎曲
-      function upperBody(Hp, pelvis, lumbar, D, thor = 0) {
+      // 由骨盆傾角往上組出腰椎（L5→L1）、胸段與肩；腰椎彎曲依 [WhitePanjabi] 的活動範圍比例分配到各節
+      function upperBody(Hp, pelvis, lumbar, D) {
         let ang = pelvis;
         const L5 = { x: Hp.x + Math.sin(pelvis) * D.pelvis, y: Hp.y - Math.cos(pelvis) * D.pelvis };
         let x = L5.x, y = L5.y;
@@ -2283,7 +2279,6 @@
           segs.push({ bx, by, vx, vy, ang, mid, flex, dm: D.dm[i], rom: rad(REF.rom[i]) });
         }
         const top = { x, y };
-        ang += thor;
         const S = { x: x + Math.sin(ang) * D.thorax, y: y - Math.cos(ang) * D.thorax };
         return { segs, top, S, L5 };
       }
@@ -2317,8 +2312,8 @@
         const F = Fend + (T.F0 - Fend) * shapeOf(hwangTrunk, s, t);
         const lumbarDeg = T.lumbar0 * shapeOf((ss, tt) => jointsAt(ss, tt).waist, s, t);
         const pelvisDeg = F - lumbarDeg;
-        const ub = upperBody(Hp, rad(pelvisDeg), rad(lumbarDeg), D, 0);
-        return { J, K, Hp, pelvis: rad(pelvisDeg), lumbar: rad(lumbarDeg), thor: 0, trunk: T, ...ub };
+        const ub = upperBody(Hp, rad(pelvisDeg), rad(lumbarDeg), D);
+        return { J, K, Hp, pelvis: rad(pelvisDeg), lumbar: rad(lumbarDeg), trunk: T, ...ub };
       }
       // 終點握點：站直時上臂自然下垂、前臂水平（肘高＝肩高 − 上臂長，[勞安所人體計測]），雙手在身前握著箱子
       function endGrip(D, A, Send) {
@@ -2330,7 +2325,7 @@
         const D = dims(), A = { x: 140, y: GROUND - D.ankle };
         const t = Math.max(0, Math.min(1, l));
         const B = bodyAt(s, t, D, A, Hcm), K = B.K, Hp = B.Hp, S = B.S, L5 = B.L5, segs = B.segs, top = B.top;
-        const pelvis = B.pelvis, lumbar = B.lumbar, trunkLean = B.pelvis + B.lumbar + B.thor;
+        const pelvis = B.pelvis, lumbar = B.lumbar, trunkLean = B.pelvis + B.lumbar;
         const headC = { x: S.x + Math.sin(trunkLean) * (D.neck + D.headR), y: S.y - Math.cos(trunkLean) * (D.neck + D.headR) };
         const st = { grip: { x: A.x + px(Hcm / 100), y: GROUND - D.boxH / 2 } };    // 握點：NIOSH H（踝中點到手）、箱高一半
         // 手的路徑：以「肩到手」的向量在起點與終點之間轉動（極座標內插），進度跟隨軀幹的實測進程，手臂長度不會超過可及範圍
@@ -2363,6 +2358,7 @@
         return { A, K, H: Hp, L5, L5c, S, headC, segs, top, box, hand, elbow, wrist, trunkLean, lumbarFlex: lumbar, pelvis, D, st, reachShort, J: B.J, trunk: B.trunk };
       }
       // 各節段重心位置（國人資料 [勞安所人體計測]）：軀幹重心自肩關節（近端）沿肩→髖量起；頭頸重心自肩沿軀幹方向往上量起；手臂自近端關節量起
+      //   手掌：握拳時重心沿手腕→握拳中心的方向，取該距離 × 重心比例 × 2（假設握拳中心在手掌長度的一半；手掌只占體重 0.4～0.6%）
       function segCOMs(P) {
         const S = segOf(), at = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
         const trunk = at(P.S, P.H, S.trunkM.com);
@@ -2370,20 +2366,11 @@
         const hn = { x: P.S.x + Math.sin(P.trunkLean) * hnLen, y: P.S.y - Math.cos(P.trunkLean) * hnLen };
         return { S, trunk, hn, ua: at(P.S, P.elbow, S.ua.com), fa: at(P.elbow, P.wrist, S.fa.com), hd: at(P.wrist, P.hand, S.hd.com * 2) };
       }
-      // 髖關節力矩（伸展方向）：Σ 質量 × g × 重心到髖的水平距離
-      function moment(w, P) {
-        const g = 9.81, m = body.m, hx = P.H.x, toM = (pxv) => pxv / PX_PER_M;
-        const c = segCOMs(P), S = c.S;
-        let sum = S.trunkM.m * m * toM(c.trunk.x - hx) + S.hn.m * m * toM(c.hn.x - hx);
-        sum += 2 * (S.ua.m * m * toM(c.ua.x - hx) + S.fa.m * m * toM(c.fa.x - hx) + S.hd.m * m * toM(c.hd.x - hx));
-        sum += w * toM(P.hand.x - hx);
-        return g * sum;
-      }
       // L5/S1 低背模型（Chaffin & Andersson 懸臂式低背模型 [Chaffin][IOSH87-H334]）
       //   M_L5 = g × Σ（L5/S1 以上各節段質量 × 重心到 L5/S1 的水平距離）＋ g × 物品重量 × 握點到 L5/S1 的水平距離
       //   背肌力 Fm =（M_L5 − D × F_A）÷ 0.0475 m；壓縮力 = cosα ×（上方總重 ＋ 物重）− F_A ＋ Fm；剪力 = sinα ×（上方總重 ＋ 物重）
       function lowBack(w, P) {
-        const g = 9.81, m = body.m, lx = (P.L5c || P.L5).x, toM = (pxv) => pxv / PX_PER_M, deg = (r) => r * 180 / Math.PI;
+        const g = 9.81, m = body.m, lx = P.L5c.x, toM = (pxv) => pxv / PX_PER_M, deg = (r) => r * 180 / Math.PI;
         const c = segCOMs(P), S = c.S;
         // L5/S1 以上的軀幹質量 = 軀幹 × 71.43% [IOSH87-H334]；假設其重心與整段軀幹相同
         const mTrunkAbove = S.trunkM.m * REF.aboveL5 * m, mHN = S.hn.m * m;
@@ -2697,17 +2684,8 @@
       function draw() {
         const P = pose(state.s, state.H, cur.l);
         const flexNorm = mode === '3d' ? draw3D(P) : draw2D(P);
-        const Mnow = moment(state.w, P);
         const P0 = pose(state.s, state.H, 0);
-        const M0 = moment(state.w, P0);
-        const Mfull = moment(25, pose(100, REF.Hmax, 0));
-        let Mpeak = 0;
-        for (let t = 0; t <= 1.0001; t += 0.1) Mpeak = Math.max(Mpeak, moment(state.w, pose(state.s, state.H, t)));
         const $ = (id) => document.getElementById(id);
-        $('liftPeakText').textContent = `${Math.round(Mpeak)} N·m`;
-        const ratio = Math.max(0, Mnow / Mfull);
-        $('liftMomentBar').style.width = `${Math.min(100, Math.round(ratio * 100))}%`; $('liftMomentBar').style.background = color(Math.min(1, ratio));
-        $('liftMomentText').textContent = `${Math.round(Mnow)} N·m（${(Mnow / body.m).toFixed(2)} N·m/kg）`;
         const deg = P.lumbarFlex * 180 / Math.PI;
         $('liftFlexBar').style.width = `${Math.round(flexNorm * 100)}%`; $('liftFlexBar').style.background = color(flexNorm * 2);
         $('liftFlexText').textContent = `${deg.toFixed(1)}°（活動範圍的 ${Math.round(flexNorm * 100)}%）`;
@@ -2723,7 +2701,7 @@
         $('liftCompNote').textContent = `黃線：認定參考指引 ${(gThr / 1000).toFixed(1)} kN（${body.sex === 'f' ? '女' : '男'}）｜白線：NIOSH 3400 N`;
         $('liftCompMdd').textContent = `${(REF.mddBase + REF.mddPerKg * state.w).toLocaleString()} N`;
         $('liftHText').textContent = `${Math.round(state.H)} cm（踝中點到手，NIOSH）`;
-        $('liftHDText').textContent = `${Math.round(((P.hand.x - (P.L5c || P.L5).x) / PX_PER_M) * 100)} cm（這一刻，IOSH87-H334）`;
+        $('liftHDText').textContent = `${Math.round(((P.hand.x - P.L5c.x) / PX_PER_M) * 100)} cm（這一刻，IOSH87-H334）`;
         const n = niosh(state.w, state.H, P.D, P.A);
         const li = n.LI;
         $('liftNioshText').textContent = `LI ${isFinite(li) ? li.toFixed(2) : '—'}`;
@@ -2741,6 +2719,7 @@
         let Cpeak = 0, tPeak = 0;
         for (let t = 0; t <= 1.0001; t += 0.05) { const c = lowBack(state.w, pose(state.s, state.H, t)).comp; if (c > Cpeak) { Cpeak = c; tPeak = t; } }
         const N = (v) => Math.round(v).toLocaleString();
+        $('liftPeakText').textContent = `${N(Cpeak)} N`;
         if (cur.l > 0.95) insight = `站直後箱子在身前，壓縮力約 ${N(Cnow)} N，是剛離地時（${N(C0)} N）的 ${Math.round(Cnow / C0 * 100)}%。整個過程最高約 ${N(Cpeak)} N，出現在${tPeak < 0.1 ? '箱子剛離地、離身體最遠的那一刻' : `搬起到約 ${Math.round(tPeak * 100)}% 的時候`}。`;
         else if (cur.l > 0.05) insight = `這一刻的壓縮力約 ${N(Cnow)} N（剛離地時 ${N(C0)} N）。身體越直、箱子越靠近，負荷就越小；拖動「搬抬過程」可以停在任何一刻觀察。`;
         else {
