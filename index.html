@@ -3696,6 +3696,7 @@
           u.uNight.value = st.night;
           u.uSunDir.value.copy(st.sunPos).normalize();
           u.uSparkle.value.copy(st.sun).multiplyScalar(0.4 * (1 - st.night * 0.85));
+          if (u.uHorizon) u.uHorizon.value.copy(st.horizon);
         }
       }
       nightFactor = st.night;
@@ -3978,6 +3979,220 @@
     // =============================================================
     // 5.1 水域與山體
     // =============================================================
+    // ---- [背景] 環繞的山（新版）：地形網格、上色、岩石 ----
+    //   山的形狀一律來自 getTerrainElevation（岸邊白浪、樹、船的航線都用它），這裡不改形狀，只改網格的排法與顏色
+
+    // 一圈一圈的網格：A 個方位 × R 圈；山所在的環帶（300～1100）最密，最外圍延伸到霧裡
+    function makeTerrainRings(R, A) {
+      const radii = [0, 110, 210, 270];
+      const nOuter = 22, nDense = R - radii.length - nOuter;
+      for (let i = 0; i < nDense; i++) radii.push(300 + 800 * i / (nDense - 1));
+      for (let i = 1; i <= nOuter; i++) radii.push(1100 * Math.pow(2700 / 1100, i / nOuter));
+      const pos = new Float32Array(radii.length * A * 3);
+      radii.forEach((r, j) => {
+        for (let a = 0; a < A; a++) {
+          const t = (a + (j % 2) * 0.5) / A * Math.PI * 2, k = (j * A + a) * 3;   // 隔圈錯開半格，三角形比較勻稱
+          pos[k] = Math.cos(t) * r; pos[k + 2] = Math.sin(t) * r;
+        }
+      });
+      const idx = new Uint32Array((radii.length - 1) * A * 6);
+      let o = 0;
+      for (let j = 0; j < radii.length - 1; j++) for (let a = 0; a < A; a++) {
+        const v00 = j * A + a, v01 = j * A + (a + 1) % A, v10 = (j + 1) * A + a, v11 = (j + 1) * A + (a + 1) % A;
+        idx[o++] = v00; idx[o++] = v01; idx[o++] = v10;
+        idx[o++] = v01; idx[o++] = v11; idx[o++] = v10;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.userData.rings = { R: radii.length, A };
+      return geo;
+    }
+
+    // 岸邊：高度公式在水線附近是一個台階（-9 直接跳到 4），網格變細以後會變成一排鋸齒；
+    //   只把水線附近的頂點和相鄰的點平均兩次，變成平順的沙灘坡（離水線遠的地方、山的形狀都不動）
+    function smoothShore(geo) {
+      const rg = geo.userData.rings;
+      if (!rg) return;
+      const P = geo.attributes.position, { R, A } = rg;
+      const band = (y) => y > -9.5 && y < 4.5;
+      for (let it = 0; it < 2; it++) {
+        const ys = new Float32Array(P.count);
+        for (let i = 0; i < P.count; i++) ys[i] = P.getY(i);
+        for (let j = 1; j < R - 1; j++) for (let a = 0; a < A; a++) {
+          const i = j * A + a;
+          if (!band(ys[i])) continue;
+          const n = ys[j * A + (a + 1) % A] + ys[j * A + (a + A - 1) % A] + ys[(j + 1) * A + a] + ys[(j - 1) * A + a];
+          P.setY(i, ys[i] * 0.4 + n * 0.15);
+        }
+      }
+    }
+
+    // 林地的分布（-1～1，大於約 0.1 是成片的樹林）：上色和種樹共用，深綠的地方就是樹林
+    function terrainWood(x, z) {
+      return Math.sin(x * 0.0125 + 1.7) * Math.cos(z * 0.0105 - 0.6) * 0.62 +
+             Math.sin(x * 0.029 - z * 0.023 + 2.2) * 0.28 + Math.sin(x * 0.071 + z * 0.063) * 0.1;
+    }
+    function terrainSlope(x, z) {         // 坡度（高度差／水平距離）
+      const e = 2.5;
+      const gx = (getTerrainElevation(x + e, z) - getTerrainElevation(x - e, z)) / (2 * e);
+      const gz = (getTerrainElevation(x, z + e) - getTerrainElevation(x, z - e)) / (2 * e);
+      return { s: Math.hypot(gx, gz), gx, gz };
+    }
+
+    // [簡潔版] 以原本依高度的漸層為底，只淡淡加上三樣：成片樹林稍深的綠、很陡的坡露出岩色、山頂的岩石
+    function paintTerrain(geo) {
+      const P = geo.attributes.position, N = geo.attributes.normal, C = geo.attributes.color;
+      const wood = lin(0x5f9452), rock = lin(0x9a8f7e), peak = lin(0xbdb6a8);
+      const c = new THREE.Color();
+      const ss = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+      for (let i = 0; i < P.count; i++) {
+        const y = P.getY(i);
+        if (y < 6) continue;                                           // 海床、沙灘維持原本的顏色
+        const x = P.getX(i), z = P.getZ(i), ny = N.getY(i);
+        c.setRGB(C.getX(i), C.getY(i), C.getZ(i));
+        const fw = ss(0.05, 0.25, terrainWood(x, z)) * ss(10, 18, y) * (1 - ss(110, 135, y));
+        if (fw > 0) c.lerp(wood, fw * 0.45);
+        c.lerp(rock, ss(0.62, 0.48, ny) * ss(8, 14, y) * 0.6);
+        c.lerp(peak, ss(135, 170, y) * 0.7);
+        C.setXYZ(i, c.r, c.g, c.b);
+      }
+      C.needsUpdate = true;
+    }
+
+    // 岩石（rocks.glb，Blender）：海岸的礁岩，山坡的半埋岩塊與大石。每種一個 InstancedMesh
+    function loadRockModel() {
+      if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('rocks').then(g => {
+        if (!g) return;
+        try {
+          const kinds = ['rock-boulder', 'rock-cluster', 'rock-slab'], geos = {};
+          kinds.forEach(name => {
+            const parts = propParts(g, name);
+            if (!parts) throw new Error('模型裡沒有 ' + name);
+            const pos = [], col = [], v = new THREE.Vector3();
+            parts.forEach(r => {
+              const Pp = r.geo.attributes.position, I = r.geo.index, n = I ? I.count : Pp.count, c = r.mat.color;
+              for (let i = 0; i < n; i++) {
+                const k = I ? I.getX(i) : i;
+                v.set(Pp.getX(k), Pp.getY(k), Pp.getZ(k)).applyMatrix4(r.m);
+                pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b);
+              }
+            });
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+            geo.computeVertexNormals(); geo.computeBoundingSphere();
+            geos[name] = geo;
+          });
+          const lists = placeMountainRocks();
+          const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true });
+          mat.userData.linear = true;
+          const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
+          kinds.forEach(name => {
+            const list = lists[name];
+            if (!list.length) return;
+            const mesh = new THREE.InstancedMesh(geos[name], mat, list.length);
+            list.forEach((r, i) => {
+              qy.setFromAxisAngle(up, r.yaw);
+              q.setFromUnitVectors(up, r.n || up).multiply(qy);
+              mesh.setMatrixAt(i, m4.compose(p.set(r.x, r.y, r.z), q, sc.set(r.s * (r.sx || 1), r.s * (r.sy || 1), r.s)));
+              mesh.setColorAt(i, tint.setScalar(r.tone));
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+            mesh.castShadow = mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            mesh.raycast = () => {};
+            mesh.userData.model = true;
+            scene.add(mesh);
+          });
+          markShadowDirty(); dirty = true;
+        } catch (e) { console.warn('山上岩石模型處理失敗，略過', e); }
+      });
+    }
+
+    // [背景] 地平線上的遠山剪影：兩圈起伏的稜線（近的一圈偏綠灰、遠的一圈偏藍），被霧淡化後融進天色。
+    //   只是一圈朝內的「牆」（鏡頭永遠在圈內），約 1,000 個三角形；顏色隨日夜變暗
+    function buildDistantRidges() {
+      const rings = [
+        { r: 1850, base: 40, amp: 75, col: 0xa9c2bd, seed: 1.3 },
+        { r: 2350, base: 80, amp: 120, col: 0xbdd0da, seed: 4.7 }
+      ];
+      const A = 256, group = new THREE.Group();
+      const day = [], dark = lin(0x1a2438);
+      rings.forEach(rg => {
+        const pos = new Float32Array((A + 1) * 2 * 3), idx = [];
+        for (let a = 0; a <= A; a++) {
+          const t = a / A * Math.PI * 2, s = rg.seed;
+          // 幾道不同週期的起伏疊加，取絕對值做出尖一點的山峰
+          const n = 0.45 * Math.abs(Math.sin(t * 3 + s)) + 0.3 * Math.abs(Math.sin(t * 7 + s * 2.1)) + 0.15 * Math.sin(t * 13 + s * 3.3) + 0.1 * Math.sin(t * 29 + s);
+          const h = rg.base + rg.amp * n;
+          const x = Math.cos(t) * rg.r, z = Math.sin(t) * rg.r;
+          pos.set([x, -30, z], a * 6); pos.set([x, h, z], a * 6 + 3);
+          if (a < A) { const i = a * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        const mat = new THREE.MeshBasicMaterial({ color: rg.col, side: THREE.DoubleSide, fog: true });
+        day.push({ mat, col: lin(rg.col) });
+        mat.color.copy(lin(rg.col)); mat.userData.linear = true;
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.raycast = () => {};
+        mesh.renderOrder = -1;
+        group.add(mesh);
+      });
+      scene.add(group);
+      nightLinked.push({ apply: (n) => { day.forEach(d => d.mat.color.copy(d.col).lerp(dark, Math.min(1, n * 1.1))); } });
+      if (typeof nightFactor === 'number') nightLinked[nightLinked.length - 1].apply(nightFactor);
+    }
+
+    // 岩石的位置：沿著海岸線一圈（往海的那側）與山坡的陡處；避開島的周圍、帆船的航線、山上的樹
+    function placeMountainRocks() {
+      const rand = seededRandom(9137), out = { 'rock-boulder': [], 'rock-cluster': [], 'rock-slab': [] };
+      const mobile = IS_COARSE_POINTER;
+      const nearIsland = (x, z) => ISLAND_CLEARING_ZONES.some(zn => zn.r < 150 && Math.hypot(x - zn.x, z - zn.z) < zn.r + 18) ||
+        ISLAND_MODULES.some(m => Math.hypot(x - m.gridPos.x, z - m.gridPos.z) < 70);
+      const nearBoat = (x, z) => typeof boats !== 'undefined' && boats && boats.list.some(b => Math.abs(Math.hypot((x - b.cx), (z - b.cz) / b.ez) - b.r) < 16);
+      const nearTree = (x, z, r) => treePlacements.some(t => t.far && Math.hypot(t.x - x, t.z - z) < r);
+      // 海岸：每個方位往外找第一個陸地點
+      const NC = mobile ? 30 : 52;                 // [簡潔版] 海岸只放少量
+      for (let i = 0; i < NC; i++) {
+        const th = (i + rand() * 0.8) / NC * Math.PI * 2;
+        let rc = 0;
+        for (let r = 280; r < 760; r += 2) { if (getTerrainElevation(Math.cos(th) * r, Math.sin(th) * r) > -5) { rc = r; break; } }
+        if (!rc) continue;
+        const k = rand();
+        const name = k < 0.45 ? 'rock-cluster' : 'rock-boulder';
+        const s = name === 'rock-cluster' ? 3.5 + rand() * 3.5 : 3.5 + rand() * 4;
+        const rr = rc - (1 + rand() * 7);
+        const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+        if (nearIsland(x, z) || nearBoat(x, z)) continue;
+        out[name].push({ x, y: -1.6, z, s, yaw: rand() * 6.283, tone: 0.74 + rand() * 0.16 });
+      }
+      // 山坡：陡的地方放層狀裸岩（順著坡面傾斜），偶爾一顆大石
+      const zones = [[-440, -500, 300], [-520, -120, 320], [260, -460, 260], [520, -580, 300], [-420, 320, 280], [400, 350, 260]];
+      const NS = mobile ? 16 : 30;                 // [簡潔版] 山坡只在很陡的地方放幾顆
+      let tries = 0, placed = 0;
+      while (placed < NS && tries < NS * 30) {
+        tries++;
+        const zn = zones[Math.floor(rand() * zones.length)];
+        const a = rand() * 6.283, r = Math.sqrt(rand()) * zn[2];
+        const x = zn[0] + Math.cos(a) * r, z = zn[1] + Math.sin(a) * r;
+        const y = getTerrainElevation(x, z);
+        if (y < 10) continue;
+        const sl = terrainSlope(x, z);
+        if (sl.s < 0.5) continue;
+        const slab = rand() < 0.5, s = slab ? 4 + rand() * 4 : 3 + rand() * 3;
+        if (nearIsland(x, z) || nearTree(x, z, s * 0.9 + 2)) continue;
+        const n = new THREE.Vector3(-sl.gx, 1, -sl.gz).normalize().lerp(new THREE.Vector3(0, 1, 0), 0.35).normalize();
+        out[slab ? 'rock-slab' : 'rock-boulder'].push({ x, y: y - s * 0.3, z, s, sy: slab ? 1.2 : 1, n, yaw: Math.atan2(sl.gx, sl.gz) + (rand() - 0.5) * 0.8, tone: 0.7 + rand() * 0.15 });
+        placed++;
+      }
+      return out;
+    }
+
     function buildSolitaryArchipelagoWorld() {
       const oceanGeo = makeOceanGeometry(IS_COARSE_POINTER ? 120 : 220);   // [畫質] 中央密、外圍疏的網格，讓浪在島群附近有足夠的頂點
       oceanMesh = new THREE.Mesh(oceanGeo, createOceanMaterial());
@@ -3985,8 +4200,15 @@
       scene.add(oceanMesh);
 
       // [畫質] 地形改用頂點色：海床 → 沙灘 → 草地 → 森林 → 岩頂，依高度與雜訊漸變
-      const terrainGeo = new THREE.PlaneGeometry(3600, 3600, IS_COARSE_POINTER ? 150 : 240, IS_COARSE_POINTER ? 150 : 240); // 桌機較細；[效能] 手機減少約六成頂點
-      terrainGeo.rotateX(-Math.PI / 2);
+      // [背景] 新版（?model=off 時維持舊版的方格）：以島群為中心的一圈圈網格，山所在的環帶（離中心約 330～1050）最密，
+      //   頂點數和舊版差不多，但山的輪廓與顏色細了約一倍；中央是海床、最外圍在霧裡，用較疏的圈
+      let terrainGeo;
+      if (MODEL_OFF) {
+        terrainGeo = new THREE.PlaneGeometry(3600, 3600, IS_COARSE_POINTER ? 150 : 240, IS_COARSE_POINTER ? 150 : 240); // 桌機較細；[效能] 手機減少約六成頂點
+        terrainGeo.rotateX(-Math.PI / 2);
+      } else {
+        terrainGeo = makeTerrainRings(IS_COARSE_POINTER ? 76 : 118, IS_COARSE_POINTER ? 300 : 480);
+      }
       const pos = terrainGeo.attributes.position;
       const colors = new Float32Array(pos.count * 3);
       // [修正] 水面下改用沙色系：跨越水面的長三角形會把頂點色內插到水面上，
@@ -4009,8 +4231,10 @@
         colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
       }
       terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      if (!MODEL_OFF) smoothShore(terrainGeo);
       terrainGeo.computeVertexNormals();
       terrainGeo.computeBoundingSphere();
+      if (!MODEL_OFF) paintTerrain(terrainGeo);
 
       const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true
@@ -4018,6 +4242,7 @@
       terrainMesh.receiveShadow = true;
       terrainMesh.material.userData.linear = true; // 頂點色已是線性值
       scene.add(terrainMesh);
+      if (!MODEL_OFF) { loadRockModel(); buildDistantRidges(); }
 
       buildMountainForests();
       buildArchipelago();
@@ -4094,6 +4319,24 @@
           if (ty > 8) treePlacements.push({ x: tx, y: ty - 0.5, z: tz, s: 1.4 + Math.random() * 1.4, rot: Math.random() * 6.28, far: true });   // far：遠山上的樹（有模型時用簡化版）
         }
       });
+      // [背景] 新版：地形上色時深綠的「樹林」區塊（terrainWood），再種一片密林；太陡、太高、太靠近島的地方不種
+      //   用和原本遠山相同的樹（聖誕主題的積雪照樣套上）
+      if (!MODEL_OFF) {
+        const rand = seededRandom(5521), want = IS_COARSE_POINTER ? 110 : 220;
+        let n = 0;
+        for (let i = 0; i < want * 12 && n < want; i++) {
+          const x = (rand() - 0.5) * 2000, z = (rand() - 0.5) * 2000;
+          const w = terrainWood(x, z);
+          if (w < 0.12) continue;
+          const y = getTerrainElevation(x, z);
+          if (y < 12 || y > 125) continue;
+          if (terrainSlope(x, z).s > 0.7) continue;
+          if (ISLAND_CLEARING_ZONES.some(zn => Math.hypot(x - zn.x, z - zn.z) < zn.r + 25)) continue;
+          if (treePlacements.some(t => t.far && Math.hypot(t.x - x, t.z - z) < 9)) continue;
+          treePlacements.push({ x, y: y - 0.5, z, s: 1.4 + rand() * 1.3, rot: rand() * 6.28, far: true });
+          n++;
+        }
+      }
     }
 
     function flushVegetation() {
@@ -4217,7 +4460,7 @@
           lobes.push({ x: (rand() - 0.5) * w * 1.1, y: -s * 0.15, z: (rand() - 0.5) * w * 0.35, sx: s * 1.4, sy: s * 0.55, sz: s * 1.1 });
         }
         clouds.push({
-          lobes,
+          lobes, w,
           angle: (k / CLOUD_COUNT) * Math.PI * 2 + (rand() - 0.5) * 0.35,
           radius: 360 + rand() * 520,
           y: 125 + rand() * 75,
@@ -4252,6 +4495,47 @@
       scene.add(cloudMesh);
       nightLinked.push({ apply: () => {} }); // 顏色在 applyEnvState 中隨天空一起更新
       updateClouds(0);
+      loadCloudModel();
+    }
+
+    // [背景] 新版的雲：clouds.glb（Blender，四種蓬鬆、底部平的卡通雲，每朵約 450 面）。
+    //   每朵雲輪流用其中一種，四種各一個 InstancedMesh；飄動、隨時段變色、鏡頭靠近淡出都和原本相同。
+    //   模型載入前（或 ?model=off）用原本圓球疊成的雲
+    let cloudModel = null;
+    function loadCloudModel() {
+      if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('clouds').then(g => {
+        if (!g) return;
+        try {
+          const meshes = [];
+          for (let k = 0; k < 4; k++) {
+            const parts = propParts(g, 'cloud-' + k);
+            if (!parts || !parts.length) throw new Error('模型裡沒有 cloud-' + k);
+            const r = parts[0], Pp = r.geo.attributes.position, Nn = r.geo.attributes.normal, I = r.geo.index;
+            const pos = new Float32Array(Pp.count * 3), nrm = new Float32Array(Pp.count * 3);
+            const v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(r.m);
+            for (let i = 0; i < Pp.count; i++) {
+              v.set(Pp.getX(i), Pp.getY(i), Pp.getZ(i)).applyMatrix4(r.m); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+              v.set(Nn.getX(i), Nn.getY(i), Nn.getZ(i)).applyMatrix3(nm).normalize(); nrm[i * 3] = v.x; nrm[i * 3 + 1] = v.y; nrm[i * 3 + 2] = v.z;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+            if (I) { const idx = new Uint16Array(I.count); for (let i = 0; i < I.count; i++) idx[i] = I.getX(i); geo.setIndex(new THREE.BufferAttribute(idx, 1)); }
+            const list = clouds.filter((c, i) => i % 4 === k);
+            const mesh = new THREE.InstancedMesh(geo, cloudMat, list.length);
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.frustumCulled = false;
+            mesh.raycast = () => {};
+            scene.add(mesh);
+            meshes.push({ mesh, list });
+          }
+          cloudModel = meshes;
+          cloudMesh.visible = false;
+          updateClouds(0);
+          dirty = true;
+        } catch (e) { console.warn('雲朵模型處理失敗，維持原本的雲', e); }
+      });
     }
 
     const _cloud = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Vector3() };
@@ -4273,6 +4557,20 @@
         }
       }
       cloudMesh.instanceMatrix.needsUpdate = true;
+      if (cloudModel) {
+        const up = new THREE.Vector3(0, 1, 0);
+        cloudModel.forEach(({ mesh, list }) => {
+          list.forEach((c, j) => {
+            const cx = CLOUD_CENTER.x + Math.cos(c.angle) * c.radius, cz = CLOUD_CENTER.z + Math.sin(c.angle) * c.radius;
+            const fade = THREE.MathUtils.smoothstep(camera.position.distanceTo(T.c.set(cx, c.y, cz)), 60, 150);
+            const k = c.w * 0.68 * fade + 0.0001;                       // 模型長約 2.4 → 和原本的雲一樣長（約 1.6 倍 w）
+            T.q.setFromAxisAngle(up, c.yaw);
+            mesh.setMatrixAt(j, T.m.compose(T.p.set(cx, c.y - c.w * 0.06, cz), T.q, T.s.set(k, k, k)));
+          });
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+        T.q.identity();
+      }
     }
 
     function tintClouds(st) {
@@ -4391,7 +4689,7 @@
 
     function buildShoreField() {
       const N = IS_COARSE_POINTER ? 256 : 384, cell = SHORE_RECT.size / N; // [效能] 手機用較粗的距離場
-      const tiles = ISLAND_MODULES.map(m => ({ x: m.gridPos.x, z: m.gridPos.z, r: (m.type !== 'region' || m.id === 13) ? 36 : 22 }));
+      const tiles = ISLAND_MODULES.map(m => ({ x: m.gridPos.x, z: m.gridPos.z, r: ((m.type !== 'region' || m.id === 13) ? 36 : 22) + (MODEL_OFF ? 0 : 1.0) }));   // [背景] 新版台座的崖壁在水線往外約 1
       const INF = 1e9;
       const dist = new Float32Array(N * N);
       for (let j = 0; j < N; j++) {
@@ -4459,7 +4757,9 @@
         uFoam: { value: lin(0xf4fbfb) },
         uSparkle: { value: new THREE.Color(1, 1, 1) },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-        uNight: { value: 0 }
+        uNight: { value: 0 },
+        uHorizon: { value: new THREE.Color(1, 1, 1) },          // [背景] 遠方海面反射的天色（地平線色）
+        uBgNew: { value: MODEL_OFF ? 0 : 1 }                    // [背景] 新版的海（?model=off 時為 0，維持原樣）
       };
       mat.userData.uniforms = uniforms;
       mat.onBeforeCompile = (shader) => {
@@ -4498,6 +4798,8 @@
           'uniform vec3 uSparkle;',
           'uniform vec3 uSunDir;',
           'uniform float uNight;',
+          'uniform vec3 uHorizon;',
+          'uniform float uBgNew;',
           'float oHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
           'float oNoise(vec2 p) {',
           '  vec2 i = floor(p), f = fract(p);',
@@ -4516,6 +4818,11 @@
             'float wn = oNoise(vOceanPos.xz * 0.06 + vec2(uTime * 0.05, -uTime * 0.04));',
             'float shallowAmt = 1.0 - smoothstep(0.0, 0.8, sd + (wn - 0.5) * 0.08);',
             'diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uShallow, 0.65 - uNight * 0.35), shallowAmt * shallowAmt);',
+            // [背景] 新版：淺灘外緣一圈稍深的藍（看得出海底落差）；越遠的海面越反射天色，和地平線融在一起
+            'float drop = smoothstep(0.5, 0.72, sd) * (1.0 - smoothstep(0.78, 1.0, sd));',
+            'diffuseColor.rgb *= 1.0 - drop * 0.14 * uBgNew;',
+            'float oFres = pow(1.0 - clamp(normalize(cameraPosition - vOceanPos).y, 0.0, 1.0), 5.0);',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, uHorizon, oFres * 0.4 * uBgNew * (1.0 - uNight * 0.5));',
             // 往岸邊推進的浪帶 + 貼岸白邊
             'float band = sin(sd * 26.0 - uTime * 1.1 + wn * 4.0);',
             'float bands = smoothstep(0.86, 0.98, band) * (1.0 - smoothstep(0.03, 0.22, sd)) * (1.0 - smoothstep(300.0, 700.0, length(vViewPosition)));',
@@ -4836,6 +5143,39 @@
           }
           markShadowDirty(); dirty = true;
         } catch (e) { console.warn('交通模型處理失敗，維持程式畫的版本', e); }
+      });
+    }
+
+    // [模型] 島嶼台座的外牆（tiles.glb）：每座島一個 tile-<id>（原點＝島中心、y 為絕對高度），全部合成一個網格
+    //   頂面仍是程式畫的六角柱（鋪面、步道、點選範圍都不變）；模型載入後才把六角柱的側面收起來（材質設成不畫，射線仍點得到）
+    function loadTileModel() {
+      if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('tiles').then(g => {
+        if (!g) return;
+        try {
+          const parts = [];
+          ISLAND_MODULES.forEach(m => {
+            const pp = propParts(g, 'tile-' + m.id);
+            if (!pp) throw new Error('模型裡沒有 tile-' + m.id);
+            const pm = new THREE.Matrix4().makeTranslation(m.gridPos.x, 0, m.gridPos.z);
+            pp.forEach(r => {
+              // 檔案裡沒有法線（頂點共用、檔案小）：拆開後每個面各自算法線＝平面著色
+              //   （壓縮後的頂點是交錯排列的整數，three.js 內建的 toNonIndexed 處理不了，所以自己逐點讀出）
+              const P = r.geo.attributes.position, I = r.geo.index, n = I ? I.count : P.count, arr = new Float32Array(n * 3);
+              for (let i = 0; i < n; i++) { const k = I ? I.getX(i) : i; arr[i * 3] = P.getX(k); arr[i * 3 + 1] = P.getY(k); arr[i * 3 + 2] = P.getZ(k); }
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+              geo.computeVertexNormals();
+              parts.push({ geo, mat: r.mat, m: pm.clone().multiply(r.m) });
+            });
+          });
+          const group = mergeModelParts(parts);
+          parts.forEach(p => p.geo.dispose());
+          group.children.forEach(mm => { mm.raycast = () => {}; });
+          scene.add(group);
+          getShared().sideMat.visible = false;
+          markShadowDirty(); dirty = true;
+        } catch (e) { console.warn('島嶼台座模型處理失敗，維持程式畫的版本', e); }
       });
     }
 
@@ -6481,6 +6821,7 @@
       flushFlowers();
       flushKit();
       loadIslandModels();
+      loadTileModel();
       buildAgents();
 
 
@@ -7863,13 +8204,58 @@
       }
       birds = { mesh, mat, list };
       scene.add(mesh);
-      nightLinked.push({ apply: (n) => { mat.opacity = 0.95 * (1 - THREE.MathUtils.smoothstep(n, 0.45, 0.9)); mesh.visible = n < 0.88; } });
+      nightLinked.push({ apply: (n) => {
+        mat.opacity = 0.95 * (1 - THREE.MathUtils.smoothstep(n, 0.45, 0.9)); mesh.visible = n < 0.88 && !birds.gull;
+        if (birds.gull) { birds.gull.mat.opacity = mat.opacity; birds.gull.meshes.forEach(gm => { gm.visible = n < 0.88; }); birds.gull.on = n < 0.88; }
+      } });
       updateBirds(0);
+      loadGullModel();
+    }
+
+    // [背景] 新版的鳥：gull.glb（Blender 的海鷗：身體、頭、黃色的嘴、尾巴；翅膀分內外兩段、翼尖深灰）。
+    //   身體、內側翅膀、外側翅膀各一個 InstancedMesh；拍翅時外側翅膀多彎一點。飛行路線、拍翅與滑翔的節奏、入夜隱藏都和原本相同
+    function loadGullModel() {
+      if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('gull').then(g => {
+        if (!g || !birds) return;
+        try {
+          const geoOf = (name) => {
+            const parts = propParts(g, name);
+            if (!parts) throw new Error('模型裡沒有 ' + name);
+            const pos = [], col = [], v = new THREE.Vector3();
+            parts.forEach(r => {
+              const Pp = r.geo.attributes.position, I = r.geo.index, n = I ? I.count : Pp.count, c = r.mat.color;
+              for (let i = 0; i < n; i++) {
+                const k = I ? I.getX(i) : i;
+                v.set(Pp.getX(k), Pp.getY(k), Pp.getZ(k)).applyMatrix4(r.m); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b);
+              }
+            });
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+            geo.computeVertexNormals();
+            return geo;
+          };
+          const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+                                                       emissive: 0xffffff, emissiveIntensity: 0.18, transparent: true, opacity: birds.mat.opacity });
+          mat.userData.linear = true;
+          const N = birds.list.length;
+          const mk = (name, count) => { const m = new THREE.InstancedMesh(geoOf(name), mat, count); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.raycast = () => {}; scene.add(m); return m; };
+          const body = mk('gull-body', N), wIn = mk('gull-wing-in', N * 2), wOut = mk('gull-wing-out', N * 2);
+          birds.gull = { mat, meshes: [body, wIn, wOut], body, wIn, wOut, on: birds.mesh.visible };
+          birds.mesh.visible = false;
+          [body, wIn, wOut].forEach(m => { m.visible = birds.gull.on; });
+          updateBirds(performance.now() / 1000);
+          dirty = true;
+        } catch (e) { console.warn('海鷗模型處理失敗，維持原本的鳥', e); }
+      });
     }
     const _bird = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), qy: new THREE.Quaternion(), qr: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(),
                     up: new THREE.Vector3(0, 1, 0), fwd: new THREE.Vector3(0, 0, 1) };
     function updateBirds(t) {
-      if (!birds || !birds.mesh.visible) return;
+      if (!birds) return;
+      if (birds.gull) { if (birds.gull.on) updateGulls(t); return; }
+      if (!birds.mesh.visible) return;
       const B = _bird;
       birds.list.forEach((b, k) => {
         const a = b.ph + t * b.sp;
@@ -7887,6 +8273,32 @@
         birds.mesh.setMatrixAt(k * 2 + 1, B.m.compose(B.p, B.q.copy(B.qy).multiply(B.qr), B.s.set(-b.sz, b.sz, b.sz)));
       });
       birds.mesh.instanceMatrix.needsUpdate = true;
+    }
+    const _gull = { m0: new THREE.Matrix4(), m1: new THREE.Matrix4(), m2: new THREE.Matrix4(), r: new THREE.Matrix4(), mir: new THREE.Matrix4().makeScale(-1, 1, 1), fwd: new THREE.Vector3(0, 0, 1) };
+    function updateGulls(t) {
+      const B = _bird, G = _gull, gl = birds.gull;
+      birds.list.forEach((b, k) => {
+        const a = b.ph + t * b.sp;
+        const x = b.cx + Math.cos(a) * b.r, z = b.cz + Math.sin(a) * b.r * 0.8;
+        const y = b.y + Math.sin(t * 0.3 + b.ph) * 6;
+        const yaw = Math.atan2(-Math.sin(a) * b.sp, Math.cos(a) * 0.8 * b.sp);
+        const glide = THREE.MathUtils.smoothstep(Math.sin(t * 0.55 + b.ph * 3.1), 0.2, 0.7);
+        const ph = t * b.flap + b.ph;
+        const f = Math.sin(ph) * 0.5 * (1 - glide) + 0.12 * glide;                 // 內側翅膀（肩膀）
+        const f2 = Math.sin(ph - 0.6) * 0.35 * (1 - glide) - 0.04 * glide;        // 外側翅膀比內側晚一點、多彎一點；滑翔時翼尖微微下垂
+        const bank = -b.sp * 1.2;                                                 // 轉彎時身體微微傾斜
+        B.qy.setFromAxisAngle(B.up, yaw); B.qr.setFromAxisAngle(G.fwd, bank);
+        G.m0.compose(B.p.set(x, y + Math.sin(ph) * 0.25 * (1 - glide), z), B.q.copy(B.qy).multiply(B.qr), B.s.set(b.sz, b.sz, b.sz));
+        gl.body.setMatrixAt(k, G.m0);
+        for (let side = 0; side < 2; side++) {
+          G.m1.copy(G.m0); if (side) G.m1.multiply(G.mir);
+          G.m1.multiply(G.r.makeRotationZ(f));
+          gl.wIn.setMatrixAt(k * 2 + side, G.m1);
+          G.m2.copy(G.m1).multiply(G.r.makeTranslation(1.7, 0, 0)).multiply(G.r.makeRotationZ(f2));
+          gl.wOut.setMatrixAt(k * 2 + side, G.m2);
+        }
+      });
+      gl.meshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });
     }
 
     // 帆船：在島群外圍的開闊水域繞行（路線會先檢查不經過陸地與島嶼），隨浪起伏，船尾拖著尾流；入夜後桅燈亮起
