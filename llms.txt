@@ -30,7 +30,7 @@
 ## 聯絡
 - 地址：新北市新莊區思源路127號（醫療大樓門診區）
 - 企業臨場服務：(02) 2276-5566 分機 3242、3244
-- 職災勞工權益、勞動能力減損鑑定：(02) 2276-5566 分機 3240、3245
+- 職災勞工權益、勞動能力減損鑑定：(02) 2276-5566 分機 3240、3247
 - 勞工諮詢申訴專線 1955｜安心專線 1925
 - Email：om@tph.mohw.gov.tw
 - 諮詢表單：https://forms.gle/ifUNBS1DWR5aQzCG6
@@ -48,4 +48,4 @@
 - 國民健康署慢性疾病風險評估平台（民眾可自行試算）：https://cdrc.hpa.gov.tw/
 - 互動工具「十年心血管風險」（國民健康署 MACE 模型，副標「火山腳下的房子」）：https://nursingwork.github.io/tph-oh-island/#cvd。本科一般健康管理以國民健康署 MACE 十年風險做整體性分級（說明見 https://nursingwork.github.io/tph-oh-island/services.html#cvd）；異常工作負荷預防依指引使用 Framingham。
 
-資料更新日期：2026-11-29
+資料更新日期：2026-12-17
