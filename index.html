@@ -49,7 +49,7 @@
   <script>
     (function () {
       var THEMES = [
-        { id: 'xmas', name: '聖誕裝飾', from: '12-01', to: '12-31', src: 'themes/xmas.js?v=20261204' }
+        { id: 'xmas', name: '聖誕裝飾', from: '12-01', to: '12-31', src: 'themes/xmas.js?v=20261218e' }
       ];
       var q = new URLSearchParams(location.search), force = q.get('theme');
       var md = q.get('themedate') || new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 10);   // 台北時間的 MM-DD（themedate 只供測試）
@@ -5016,7 +5016,7 @@
     //   不收起來的舊版物件：有文字或貼圖的看板、人物、會動的零件、標了 userData.keep 的物件（例如指路牌）
     // =============================================================
     const MODEL_OFF = new URLSearchParams(location.search).get('model') === 'off';
-    const MODEL_VER = '20261218b';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
+    const MODEL_VER = '20261218c';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
     const MODEL_ISLANDS = { 0: 'island-0', 1: 'island-1', 2: 'island-2', 3: 'island-3', 4: 'island-4', 5: 'island-5', 6: 'island-6', 7: 'island-7',
       8: 'island-8', 9: 'island-9', 10: 'island-10', 11: 'island-11', 12: 'island-12', 13: 'island-13' };         // 有 Blender 模型的島：島 id → 檔名（不含 .glb）
     const MODEL_NIGHT_GAIN = 1.25;                   // 夜間發光的倍率（模型檔裡的發光色 × 這個倍率 × 夜色程度 0～1）
@@ -5185,7 +5185,7 @@
           };
           const fp = ferries && moving('ferry');
           if (fp) ferries.list.forEach(f => {
-            f.g.children.forEach(ch => { if (ch !== f.wake) ch.visible = false; });
+            f.g.children.forEach(ch => { if (ch !== f.wake && ch !== f.bow) ch.visible = false; });
             f.g.add(fp.clone());
           });
           const tp = MRT_TRAIN && moving('mrt-train');
@@ -5313,15 +5313,56 @@
         if (keep) return;
         const ud = m.userData || {};
         if (ud.keep || ud.sign || ud.lift || ud.cvd || ud.calc || ud.guide) keep = true;
-        else if (m.isMesh && m.material === FIG_MAT) keep = true;
+        else if (m.isMesh && (m.material === FIG_MAT || (m.material && m.material.userData && m.material.userData.uHead))) keep = true;
       });
       return keep;
+    }
+
+    // [動作] 旗面隨風飄動：同一座島的旗面合成一個網格（多 1 次繪製），波浪在著色器裡算
+    //   aFlag：x＝離旗桿的比例（0 貼著旗桿不動、1 是旗尾擺最大）、y＝各面旗的相位；aDir＝旗面的法線方向（往這個方向擺）
+    function makeWavingFlags(list) {
+      const pos = [], nor = [], col = [], fl = [], dir = [];
+      const v = new THREE.Vector3(), lv = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
+      list.forEach(f => {
+        // 模型的頂點資料是交錯排列的（toNonIndexed 讀不對），所以照索引一個一個取
+        const P = f.geo.attributes.position, N = f.geo.attributes.normal, I = f.geo.index;
+        nm.getNormalMatrix(f.m); c.copy(f.mat.color);
+        const d = new THREE.Vector3(Math.sin(f.rot), 0, Math.cos(f.rot));            // 小物件的 +z 轉到島上的方向
+        const cnt = I ? I.count : P.count;
+        for (let i = 0; i < cnt; i++) {
+          const k = I ? I.getX(i) : i;
+          lv.fromBufferAttribute(P, k).applyMatrix4(f.local);
+          v.fromBufferAttribute(P, k).applyMatrix4(f.m); n.fromBufferAttribute(N, k).applyMatrix3(nm).normalize();
+          pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b);
+          fl.push(THREE.MathUtils.clamp((lv.x - 0.07) / 1.83, 0, 1), f.phase); dir.push(d.x, d.y, d.z);
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('aFlag', new THREE.Float32BufferAttribute(fl, 2)); geo.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3));
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+      mat.userData.linear = true;
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uWindTime = WIND.uWindTime;
+        sh.vertexShader = 'uniform float uWindTime;\nattribute vec2 aFlag;\nattribute vec3 aDir;\n' + sh.vertexShader
+          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+            float fT = uWindTime * 3.4 + aFlag.y * 6.0, fK = 5.5;
+            objectNormal = normalize(objectNormal - aDir * cos(fT - aFlag.x * fK) * fK * 0.2 * aFlag.x * 0.5);`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            float fA = 0.2 * aFlag.x * (0.75 + 0.25 * sin(uWindTime * 0.7 + aFlag.y * 3.0));
+            transformed += aDir * sin(fT - aFlag.x * fK) * fA;
+            transformed.y += sin(fT * 0.5 - aFlag.x * 3.0) * 0.05 * aFlag.x;`);
+      };
+      mat.customProgramCacheKey = () => 'flagWave';
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false;
+      return mesh;
     }
 
     function applyIslandModel(mod, island, props) {
       const bld = mod._bld;
       if (!bld) return;
-      const parts = [], placed = [], occ = [];
+      const parts = [], placed = [], occ = [], flagParts = [];
       const base = new THREE.Matrix4().makeTranslation(0, mod._baseTop, 0);
       if (island) {
         // 材質名稱是 Occluder 的物件只是名牌遮擋用的外框（不畫出來）；沒有的話，每個最上層物件各算一個外框
@@ -5339,12 +5380,16 @@
           const pp = propParts(props, p.name);
           if (!pp) return;
           const pm = new THREE.Matrix4().compose(new THREE.Vector3(p.x - mod.gridPos.x, p.y, p.z - mod.gridPos.z), q.setFromAxisAngle(up, p.rot), one);
-          pp.forEach(r => parts.push({ geo: r.geo, mat: r.mat, m: pm.clone().multiply(r.m) }));
+          pp.forEach(r => {
+            if (/^P_Flag/.test(r.mat.name)) flagParts.push({ geo: r.geo, mat: r.mat, local: r.m, m: pm.clone().multiply(r.m), rot: p.rot, phase: flagParts.length * 0.37 });   // 旗面另外做成會飄的網格
+            else parts.push({ geo: r.geo, mat: r.mat, m: pm.clone().multiply(r.m) });
+          });
           placed.push(p);
         });
       }
       if (!parts.length) return;
       const group = mergeModelParts(parts);
+      if (flagParts.length) group.add(makeWavingFlags(flagParts));
       if (island) {
         bld.children.forEach(ch => {
           if (keepProcedural(ch)) return;
@@ -5358,6 +5403,8 @@
       group.children.forEach(m => { m.userData = Object.assign({}, ud, { model: true }); pickables.push(m); });
       if (island) replaceOccluders(bld, occ);
       markShadowDirty();
+      // 季節主題（例如屋頂積雪）要依模型的形狀加裝飾：記下來，並通知已載入的主題
+      if (island) { mod._modelGroup = group; try { document.dispatchEvent(new CustomEvent('islandmodel', { detail: { mod, group } })); } catch (e) {} }
     }
 
     function loadIslandModels() {
@@ -6330,6 +6377,31 @@
     const AGENT_PARTS = Object.assign({ body: [0, 2.35, 0], head: [0, 3.95, 0], legL: [-0.3, 1.35, 0], legR: [0.3, 1.35, 0], box: [0, 2.55, 1.0], band: [0, 2.5, 0], pack: [0, 2.55, -0.95], glasses: [0, 4.02, 0.82], coat: [0, 0, 0], scrub: [0, 0, 0] },
       HEAD_OFFSETS, FACE_LIMBS, Object.fromEntries(Object.keys(RESIDENT_PROPS).map(p => [p, [0, 0, 0]])));
     const _tiltQ = new THREE.Quaternion(), _tiltAx = new THREE.Vector3(1, 0, 0);
+    // [動作] 頭（含髮型、帽子、眼鏡、眼睛）以脖子為軸轉動：張望、點頭
+    const NECK_Y = 3.3, _headM = new THREE.Matrix4(), _headR = new THREE.Matrix4(), _headE = new THREE.Euler(0, 0, 0, 'YXZ'), _rollQ = new THREE.Quaternion(), _fwdAx = new THREE.Vector3(0, 0, 1);
+    const isHeadPart = (p) => p === 'head' || p === 'eyeL' || p === 'eyeR' || p === 'glasses' || !!HEAD_SHAPES[p];
+    const wrapAngle = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+    // 這一幀的動作細節：轉身要慢慢轉、走路時身體左右晃、停下來時呼吸與張望、醫師說小叮嚀時比手勢
+    function agentMotion(a, moving, dt) {
+      if (a.yawS === undefined) { a.yawS = a.yaw; a.look = 0; a.lookTo = 0; a.lookCd = 1 + Math.random() * 3; a.seed = Math.random() * 6.283; a.moveK = 0; }
+      const turn = wrapAngle(a.yaw - a.yawS);
+      a.yawS = Math.abs(turn) > 2.6 && a.grow < 0.05 ? a.yaw : a.yawS + turn * Math.min(1, dt * 7);      // 剛出現（還很小）時直接朝向正確方向
+      a.moveK += ((moving ? 1 : 0) - a.moveK) * Math.min(1, dt * 6);                                       // 走路與站著之間平順切換
+      a.lookCd -= dt;
+      if (a.lookCd <= 0) { a.lookCd = 1.8 + Math.random() * 3.2; a.lookTo = Math.random() < 0.35 ? 0 : (Math.random() - 0.5) * 1.2; }
+      const still = !moving && !(a.type === 'doctor' && a.hold) && !a.act;
+      const lookTarget = still ? a.lookTo : moving ? THREE.MathUtils.clamp(turn * 0.6, -0.5, 0.5) : 0;       // 走路時頭先轉向要去的方向
+      a.look += (lookTarget - a.look) * Math.min(1, dt * 3);
+      const t = motionTime + a.seed, breath = Math.sin(t * 1.8);
+      const talking = a.type === 'doctor' && (a.talking || a.hold);
+      const nod = a.moveK * Math.sin(a.phase * 2) * 0.035 + (1 - a.moveK) * breath * 0.02 + (talking ? Math.sin(t * 3.1) * 0.05 : 0);
+      _headE.set(nod, a.look, 0);
+      _headR.makeRotationFromEuler(_headE);
+      _headM.makeTranslation(0, NECK_Y, 0).multiply(_headR).multiply(_tmpM4.makeTranslation(0, -NECK_Y, 0));
+      return { roll: a.moveK * Math.sin(a.phase) * 0.045, breath: (1 - a.moveK) * breath * 0.012,
+        gesture: talking ? -1.2 + 0.22 * Math.sin(t * 2.6) + 0.1 * Math.sin(t * 4.3) : null };              // 一手抬到胸前比手勢
+    }
+    const _tmpM4 = new THREE.Matrix4();
     function updateAgents(dt) {
       if (!agents) return;
       const T = _ped, camDist = camera && controls ? camera.position.distanceTo(controls.target) : 100;
@@ -6382,12 +6454,15 @@
         }
         if (a.pin) a.pin.pos.set(a.pos.x, a.pos.y + 6.4 * farK, a.pos.z);
         const sc = a.scale * a.grow * farK;
-        const ovr = a.situation ? residentPose(a, moving) : null;                // 帶著情況的勞工：固定的手、步伐、身體前傾
+        const mo = agentMotion(a, moving, dt);
+        let ovr = a.situation ? residentPose(a, moving) : null;                  // 帶著情況的勞工：固定的手、步伐、身體前傾
+        if (mo.gesture !== null) ovr = { L: null, R: mo.gesture, k: 1, tilt: 0 };   // 醫師說小叮嚀（或被點選介紹）時比手勢
         if (a.situation) updateResidentGlow(a, dt, camDist);
         T.p.set(a.pos.x, a.pos.y + (moving ? Math.abs(Math.sin(a.phase)) * 0.12 * (ovr ? ovr.k : 1) : 0), a.pos.z);
-        T.q.setFromAxisAngle(T.up, a.yaw);
+        T.q.setFromAxisAngle(T.up, a.yawS);
         if (ovr && ovr.tilt) T.q.multiply(_tiltQ.setFromAxisAngle(_tiltAx, ovr.tilt));
-        T.s.setScalar(Math.max(sc, 0.0001));
+        if (mo.roll) T.q.multiply(_rollQ.setFromAxisAngle(_fwdAx, mo.roll * (ovr ? ovr.k : 1)));
+        T.s.set(1, 1 + mo.breath, 1).multiplyScalar(Math.max(sc, 0.0001));
         T.base.compose(T.p, T.q, T.s);
         const swing = moving ? Math.sin(a.phase) * 0.55 * (ovr ? ovr.k : 1) : 0;
         const carrying = a.type === 'route' || a.type === 'onsite';             // 手上有資料箱的人，雙手往前抱著
@@ -6397,6 +6472,7 @@
           if ((part === 'box' && a.type !== 'route' && a.type !== 'onsite') || (part === 'band' && a.role !== 'rtw' && a.role !== 'safety') || (part === 'pack' && a.role !== 'visitor') || (part === 'coat' && a.type !== 'doctor') || (part === 'scrub' && a.role !== 'onsite' && a.role !== 'nurseCorp') || (HEAD_SHAPES[part] && !(HEAD_PARTS[a.head] || []).includes(part)) || (part === 'glasses' && !(a.doc && a.doc.id === 'lin'))) T.local.makeScale(0, 0, 0);
           else T.local.identity();
           T.local.setPosition(off[0], off[1], off[2]);
+          if (isHeadPart(part)) T.local.premultiply(_headM);
           agents.meshes[part].setMatrixAt(n, T.out.multiplyMatrices(T.base, T.local));
         });
       });
@@ -7030,18 +7106,41 @@
       });
       return { torso, leg, arm };
     }
+    // [動作] 造景人物的頭和身體合成同一個網格：頭的轉動（張望、點頭）在著色器裡做，不必拆成另一個網格（不增加繪製次數）
+    //   每個人物的上半身用自己的材質複本（同一個著色器程式），各自帶頭的角度；脖子在上半身座標 y＝2.0（離地 3.3）
+    const FIG_NECK = 3.3 - FIG_HIP;
+    function figureTorsoMat() {
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+      m.userData.linear = true;
+      m.userData.uHead = { value: new THREE.Vector2(0, 0) };                  // x＝左右轉（弧度）、y＝低頭（弧度）
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uHead = m.userData.uHead;
+        const fn = `uniform vec2 uHead;
+          vec3 figHeadRot(vec3 q, float w) { float a = uHead.x * w, b = uHead.y * w, ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b);
+            q = vec3(ca * q.x + sa * q.z, q.y, -sa * q.x + ca * q.z); return vec3(q.x, cb * q.y - sb * q.z, sb * q.y + cb * q.z); }
+          float figHeadW(vec3 p) { return smoothstep(${(FIG_NECK - 0.05).toFixed(2)}, ${(FIG_NECK + 0.15).toFixed(2)}, p.y); }`;
+        sh.vertexShader = fn + '\n' + sh.vertexShader
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = figHeadRot(objectNormal, figHeadW(position));')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed = figHeadRot(transformed - vec3(0.0, ${FIG_NECK.toFixed(2)}, 0.0), figHeadW(position)) + vec3(0.0, ${FIG_NECK.toFixed(2)}, 0.0);`);
+      };
+      m.customProgramCacheKey = () => 'figHead';
+      return m;
+    }
+    const FIG_ALL = [];
     function makeFigure(look) {
       if (!FIG_MAT) { FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); FIG_MAT.userData.linear = true; }
       const HIP = FIG_HIP, lite = IS_COARSE_POINTER;     // 手機省略手掌，頭用簡化版
       const G = figureGeos(look, lite);
       const g = new THREE.Group(), upper = new THREE.Group();
-      const part = (geo, parent, x, y, z, cast) => { const m = new THREE.Mesh(geo, FIG_MAT); m.position.set(x, y, z); m.castShadow = cast; parent.add(m); return m; };
+      const part = (geo, parent, x, y, z, cast, mat = FIG_MAT) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; parent.add(m); return m; };
       // 結構：腿直接掛在人物上（原點在髖部）；身體、頭、手臂掛在「上半身」底下，上半身以髖部為軸，可以往前彎腰
       const legL = part(G.leg, g, -0.3, 1.35, 0, false), legR = part(G.leg, g, 0.3, 1.35, 0, false);
       upper.position.set(0, HIP, 0); g.add(upper);
-      const torso = part(G.torso, upper, 0, 0, 0, true);
+      const torso = part(G.torso, upper, 0, 0, 0, true, figureTorsoMat());
       const armL = part(G.arm, upper, -0.92, 3.3 - HIP, 0, false), armR = part(G.arm, upper, 0.92, 3.3 - HIP, 0, false);
       const f = { g, legL, legR, armL, armR, upper, torso, look };
+      f.life = { seed: Math.random() * 6.283, yaw: 0, pitch: 0, glance: 0, glanceCd: 2 + Math.random() * 4, partner: undefined, last: null };
+      FIG_ALL.push(f);
       f.rec = { f, look, lite, sat: false };
       if (!PEOPLE && !MODEL_OFF) figureList.push(f.rec);     // 人物模型晚到時換上
       return f;
@@ -7052,6 +7151,40 @@
       f.torso.geometry = G.torso; f.armL.geometry = f.armR.geometry = G.arm;
       if (rec.sat) { const S = sitGeos(rec.look.pants); f.legL.geometry = f.legR.geometry = S.thigh; (f.shins || []).forEach(m => { m.geometry = S.shin; }); }
       else f.legL.geometry = f.legR.geometry = G.leg;
+    }
+    // [動作] 造景人物的小動作：呼吸（上半身微微起伏）、轉頭看說話的對象、偶爾張望、聽的人點頭
+    //   對象＝最近的另一個造景人物（6 以內，而且在前方）；正在走動的人看前方
+    const _fp = new THREE.Vector3(), _fq = new THREE.Vector3(), _fd = new THREE.Vector3(), _fqq = new THREE.Quaternion();
+    function figurePartner(f) {
+      f.g.getWorldPosition(_fp);
+      let best = null, bd = 6;
+      FIG_ALL.forEach(o => { if (o === f || !o.g.parent) return; o.g.getWorldPosition(_fq); const d = _fp.distanceTo(_fq); if (d < bd) { bd = d; best = o; } });
+      return best;
+    }
+    function updateFigureLife(t, dt) {
+      for (let i = 0; i < FIG_ALL.length; i++) {
+        const f = FIG_ALL[i], L = f.life;
+        if (!f.g.parent) continue;
+        f.torso.scale.y = 1 + 0.012 * Math.sin(t * 1.7 + L.seed);
+        f.g.getWorldPosition(_fp);
+        const moved = !!L.last && L.last.distanceToSquared(_fp) > 1e-5;
+        L.last = (L.last || new THREE.Vector3()).copy(_fp);
+        if (L.partner === undefined) L.partner = figurePartner(f);
+        let target = 0;
+        if (!moved && L.partner) {
+          L.partner.g.getWorldPosition(_fq); f.upper.getWorldQuaternion(_fqq);
+          _fd.set(0, 0, 1).applyQuaternion(_fqq);
+          const rel = wrapAngle(Math.atan2(_fq.x - _fp.x, _fq.z - _fp.z) - Math.atan2(_fd.x, _fd.z));
+          if (Math.abs(rel) < 1.4) target = THREE.MathUtils.clamp(rel, -0.75, 0.75);
+        }
+        L.glanceCd -= dt;
+        if (L.glanceCd <= 0) { L.glanceCd = 2.5 + Math.random() * 4; L.glance = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 0.6; }
+        target += L.glance * (moved ? 0.3 : 1);
+        L.yaw += (target - L.yaw) * Math.min(1, dt * 2.5);
+        const ph = (t * 0.2 + L.seed) % 1, nod = ph < 0.12 ? Math.sin(ph / 0.12 * Math.PI) ** 2 * 0.16 : 0;     // 大約每 5 秒點一次頭
+        L.pitch = 0.03 * Math.sin(t * 1.7 + L.seed) + (L.partner && !moved ? nod : 0);
+        f.torso.material.userData.uHead.value.set(L.yaw, L.pitch);
+      }
     }
     // 走路的姿勢：腿前後擺、手臂反向擺（amp 越小越慢、越小步）
     function figureWalk(f, ph, amp = 0.5) {
@@ -8014,7 +8147,13 @@
         const winM = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.3, emissive: 0xffe2a8, emissiveIntensity: 0 });
         [-3.25, 0, 3.25].forEach(x => { const car = new THREE.Mesh(rbox(3.1, 1.5, 1.7, 0.25), carM); car.position.set(x, 0.75, 0); const st = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.3, 1.72), stripeM); st.position.set(x, 0.42, 0); const wn = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 1.74), winM); wn.position.set(x, 1.0, 0); train.add(car, st, wn); });
         train.position.set(0, baseTop + 11.75, -4.6); bGroup.add(train); train.userData.keep = true; MRT_TRAIN = train;   // [模型] transport.glb 的列車放進這個群組
-        LANDMARK_ANIMS.push((t) => { train.position.x = Math.sin(t * 0.22) * 7.2; });       // 列車在高架上慢慢來回
+        // 列車在高架上來回：兩端各停 3.5 秒，出站慢慢加速、進站慢慢減速（行駛 11 秒）
+        LANDMARK_ANIMS.push((t) => {
+          const RUN = 11, DWELL = 3.5, P = 2 * (RUN + DWELL), u = ((t % P) + P) % P;
+          const s = u < DWELL ? 0 : u < DWELL + RUN ? (u - DWELL) / RUN : u < 2 * DWELL + RUN ? 1 : 1 - (u - 2 * DWELL - RUN) / RUN;
+          const e = s * s * (3 - 2 * s);
+          train.position.x = -7.2 + e * 14.4;
+        });
         nightLinked.push({ apply: (n) => { winM.emissiveIntensity = 1.2 * n; } });
 
       } else if (mod.id === 11) {
@@ -8551,11 +8690,25 @@
       const hullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }), stripeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5a4, roughness: 0.6 });
       const cabinMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.2, metalness: 0.4, emissive: 0xffd9a0, emissiveIntensity: 0 });
       const deckMat = new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.8 }), boatLamp = new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffc46b, emissiveIntensity: 0 });
-      const wakeCvs = document.createElement('canvas'); wakeCvs.width = 128; wakeCvs.height = 32;
-      const wctx = wakeCvs.getContext('2d'), wg = wctx.createLinearGradient(0, 0, 128, 0);
-      wg.addColorStop(0, 'rgba(255,255,255,0.8)'); wg.addColorStop(0.5, 'rgba(255,255,255,0.28)'); wg.addColorStop(1, 'rgba(255,255,255,0)');
-      wctx.fillStyle = wg; wctx.beginPath(); wctx.moveTo(0, 11); wctx.lineTo(128, 0); wctx.lineTo(128, 32); wctx.lineTo(0, 21); wctx.closePath(); wctx.fill();
+      // 尾流：船尾一道翻白的水，兩側往外張開兩條 V 字浪痕，越遠越淡
+      const wakeCvs = document.createElement('canvas'); wakeCvs.width = 256; wakeCvs.height = 64;
+      const wctx = wakeCvs.getContext('2d');
+      for (let i = 0; i < 260; i++) {                                    // 中間翻白的水：一團團泡沫
+        const u = Math.pow(Math.random(), 1.4), x = u * 256, w = 7 + u * 16, y = 32 + (Math.random() - 0.5) * w * 1.6;
+        wctx.fillStyle = `rgba(255,255,255,${(0.5 * (1 - u)).toFixed(3)})`; wctx.beginPath(); wctx.arc(x, y, 2 + Math.random() * 3.5 * (1 - u * 0.5), 0, Math.PI * 2); wctx.fill();
+      }
+      [-1, 1].forEach(s => {                                             // 兩側的 V 字浪痕
+        for (let x = 0; x < 256; x += 2) {
+          const u = x / 256, y = 32 + s * (5 + u * 26) + Math.sin(x * 0.35) * 1.2;
+          wctx.fillStyle = `rgba(255,255,255,${(0.7 * (1 - u) * (1 - u)).toFixed(3)})`; wctx.fillRect(x, y - 1.2, 2.2, 2.4);
+        }
+      });
       const wakeTex = new THREE.CanvasTexture(wakeCvs);
+      // 船頭的白浪：半圈泡沫
+      const bowCvs = document.createElement('canvas'); bowCvs.width = bowCvs.height = 64;
+      const bctx = bowCvs.getContext('2d');
+      for (let i = 0; i < 120; i++) { const a = Math.PI * (0.15 + 0.7 * Math.random()), r = 18 + Math.random() * 10; bctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.4 * Math.random()).toFixed(2)})`; bctx.beginPath(); bctx.arc(32 + Math.cos(a) * r, 26 + Math.sin(a) * r * 0.9, 1.5 + Math.random() * 2.5, 0, Math.PI * 2); bctx.fill(); }
+      const bowTex = new THREE.CanvasTexture(bowCvs);
       list.forEach(f => {
         const g = new THREE.Group();
         const hull = new THREE.Mesh(rbox(3.6, 1.5, 11, 0.7), hullMat); hull.position.y = 0.5;
@@ -8566,12 +8719,14 @@
         const roof = new THREE.Mesh(rbox(3.0, 0.25, 5.6, 0.12), stripeMat); roof.position.y = 3.5;
         const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), boatLamp); lamp.position.y = 4.0;
         const wake = new THREE.Mesh(new THREE.PlaneGeometry(17, 5), new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, opacity: 0, depthWrite: false }));
-        wake.rotation.x = -Math.PI / 2; wake.position.y = 0.3; wake.raycast = () => {};
-        g.add(hull, stripe, deck, cabin, glass, roof, lamp, wake);
-        g.traverse(o => { if (o.isMesh && o !== wake) { o.castShadow = false; o.receiveShadow = true; } });
+        wake.rotation.x = -Math.PI / 2; wake.position.y = 0.75; wake.renderOrder = 2; wake.raycast = () => {};
+        const bow = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.5), new THREE.MeshBasicMaterial({ map: bowTex, transparent: true, opacity: 0, depthWrite: false }));
+        bow.rotation.x = -Math.PI / 2; bow.position.y = 0.8; bow.renderOrder = 2; bow.raycast = () => {};
+        g.add(hull, stripe, deck, cabin, glass, roof, lamp, wake, bow);
+        g.traverse(o => { if (o.isMesh && o !== wake && o !== bow) { o.castShadow = false; o.receiveShadow = true; } });
         g.rotation.y = f.yaw; g.position.copy(f.a);
         scene.add(g);
-        f.g = g; f.wake = wake;
+        f.g = g; f.wake = wake; f.bow = bow;
       });
       ferries = { list };
       // 橋頭與碼頭的燈：每一盞外圍加一圈柔和的微光（白天很淡，傍晚與夜晚明顯）
@@ -8607,11 +8762,16 @@
           if (f.u >= 1 || f.u <= 0) { f.u = Math.max(0, Math.min(1, f.u)); f.dir *= -1; f.wait = 6; v = 0; }   // 靠站停 6 秒，再往回開
         }
         const x = f.a.x + (f.b.x - f.a.x) * f.u, z = f.a.z + (f.b.z - f.a.z) * f.u;
-        f.g.position.set(x, 0.15 + oceanHeightAt(x, z, t) * 0.6, z);
-        f.g.rotation.set(Math.sin(t * 1.1 + f.phase) * 0.02, f.yaw, Math.sin(t * 0.9 + f.phase * 2) * 0.035);
-        // 尾流在行進方向的後方
-        f.wake.material.opacity = 0.75 * Math.min(1, v / f.speed);
+        // 隨著波浪起伏、左右搖；開動時船頭微微抬起（加速時抬、減速時放下）
+        const sp = Math.min(1, v / f.speed), acc = dt > 0 ? (sp - (f.sp || 0)) / dt : 0;
+        f.sp = sp; f.pitch = (f.pitch || 0) + (THREE.MathUtils.clamp(acc * 0.12, -0.05, 0.05) + sp * 0.025 - (f.pitch || 0)) * Math.min(1, dt * 2);
+        f.g.position.set(x, 0.15 + oceanHeightAt(x, z, t) * 0.6 + Math.sin(t * 1.6 + f.phase) * 0.12, z);
+        f.g.rotation.set(Math.sin(t * 1.1 + f.phase) * 0.03 - f.pitch * f.dir, f.yaw, Math.sin(t * 0.9 + f.phase * 2) * 0.05 + Math.sin(t * 2.3 + f.phase) * 0.015);
+        // 尾流在行進方向的後方；船頭有一圈白浪
+        f.wake.material.opacity = 0.8 * sp; f.wake.visible = f.bow.visible = sp > 0.01;     // 停靠時不畫，省繪製次數
         f.wake.position.z = -f.dir * 13.5; f.wake.rotation.z = f.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        f.wake.scale.y = 1 + 0.08 * Math.sin(t * 2.2 + f.phase);
+        if (f.bow) { f.bow.material.opacity = 0.75 * sp; f.bow.position.z = f.dir * 5.6; f.bow.scale.setScalar(0.9 + 0.12 * Math.sin(t * 5 + f.phase)); }
       });
     }
 
@@ -9682,6 +9842,7 @@
         WIND.uWindTime.value = motionTime;
         updateBirds(motionTime);
         for (let k = 0; k < LANDMARK_ANIMS.length; k++) LANDMARK_ANIMS[k](motionTime);
+        updateFigureLife(motionTime, md);
         updateTransport(motionTime, md);
         updateWeather(motionTime, dt * MOTION_SCALE);
         if (atmosphereParticles) atmosphereParticles.rotation.y = motionTime * 0.02;

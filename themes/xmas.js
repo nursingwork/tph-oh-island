@@ -81,16 +81,141 @@
   // 一顆小燈泡（二十面體，20 個三角形）
   function bulbPart(x, y, z, color, r) { return [new THREE.IcosahedronGeometry(r || 0.16, 0), color, T(x, y, z)]; }
 
+  // ---- 追逐燈：每顆燈泡帶一個「在燈串上的順序」（aChase），亮點沿著燈串一路跑過去 ----
+  //   所有不會動的燈串合成一個網格、所有樹上的燈一個、所有交通船上的燈一個（比原本三組輪流亮少用繪製次數）
+  var CHASE = { uT: { value: 0 }, uBase: { value: 1 } };
+  function chaseMaterial(sway) {
+    var m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    m.userData.linear = true;
+    if (sway) addWindSway(m, 0.034);              // 樹上的燈：和樹冠同樣的搖曳
+    var prev = m.onBeforeCompile;
+    m.onBeforeCompile = function (sh) {
+      if (sway && prev) prev(sh);
+      sh.uniforms.uChaseT = CHASE.uT; sh.uniforms.uChaseBase = CHASE.uBase;
+      sh.vertexShader = 'attribute float aChase;\nvarying float vChase;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  vChase = aChase;\n#ifdef USE_INSTANCING\n  vChase += dot(instanceMatrix[3].xz, vec2(0.07, 0.05));\n#endif');
+      sh.fragmentShader = 'uniform float uChaseT;\nuniform float uChaseBase;\nvarying float vChase;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n  float cw = 0.5 + 0.5 * sin(uChaseT * 3.2 - vChase);\n  diffuseColor.rgb *= uChaseBase * (0.5 + 0.8 * cw * cw * cw);');
+    };
+    m.customProgramCacheKey = function () { return sway ? 'xmas-chase-wind' : 'xmas-chase'; };
+    return m;
+  }
+  // list：[幾何, 顏色, 矩陣, 順序]；合併後每個頂點帶自己燈泡的順序
+  function chaseGeometry(list) {
+    var geo = mergeColored(list.map(function (p) { return [p[0], p[1], p[2]]; })), arr = [];
+    list.forEach(function (p) { var g = p[0], n = g.index ? g.index.count : g.attributes.position.count; for (var i = 0; i < n; i++) arr.push(p[3] || 0); });
+    geo.setAttribute('aChase', new THREE.Float32BufferAttribute(arr, 1));
+    return geo;
+  }
+  // 兩點之間垂下來的一段燈串（每段 n 顆，往下垂 sag）
+  function swag(out, a, b, n, sag, geo, c0, ch0, chStep) {
+    for (var i = 0; i < n; i++) {
+      var f = (i + 0.5) / n;
+      out.push([geo, BULB_COLORS[(c0 + i) % BULB_COLORS.length], T(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - sag * Math.sin(Math.PI * f), a.z + (b.z - a.z) * f), ch0 + i * chStep]);
+    }
+  }
+
+  // ---- 新增的燈串：橋的欄杆、橋頭與碼頭的燈柱、剖面小屋的牆頂、臺北 101 的每一節 ----
+  //   位置都照建模腳本的尺寸算（transport.py、kit_tph.py、region_islands.py），不用目測
+  function extraLights(out) {
+    var lite = IS_COARSE_POINTER, bulb = new THREE.OctahedronGeometry(0.16, 0), V3 = THREE.Vector3, ch = 0;
+    // 橋：欄杆扶手（離橋面 1.07）外側，柱與柱之間各垂一段；柱距約 3.1
+    var W = 3.6;
+    var bridgeRail = function (A, B, H) {
+      var L = Math.hypot(B.x - A.x, B.z - A.z), dx = (B.x - A.x) / L, dz = (B.z - A.z) / L, sx = dz, sz = -dx;
+      var yv = function (u) { return A.y + (B.y - A.y) * u + 0.22 + H * Math.sin(Math.PI * u); };
+      var nb = Math.max(2, Math.round(L / 3.1));
+      [-1, 1].forEach(function (sd) {
+        var lat = sd * (W / 2 - 0.12 + 0.14);
+        for (var i = 0; i < nb; i++) {
+          var u0 = i / nb, u1 = (i + 1) / nb;
+          var a = new V3(A.x + dx * L * u0 + sx * lat, yv(u0) + 1.0, A.z + dz * L * u0 + sz * lat);
+          var b = new V3(A.x + dx * L * u1 + sx * lat, yv(u1) + 1.0, A.z + dz * L * u1 + sz * lat);
+          swag(out, a, b, lite ? 3 : 4, 0.28, bulb, i, ch, 0.55); ch += 2.2;
+        }
+      });
+    };
+    if (typeof coreLinks === 'function' && typeof BRIDGE_END_R !== 'undefined') {
+      coreLinks().forEach(function (k) {
+        var topY = 16 + 2.5;
+        bridgeRail(new V3(k.a.gridPos.x + k.dx * BRIDGE_END_R, topY, k.a.gridPos.z + k.dz * BRIDGE_END_R),
+                   new V3(k.b.gridPos.x - k.dx * BRIDGE_END_R, topY, k.b.gridPos.z - k.dz * BRIDGE_END_R), 1.5);
+      });
+    }
+    if (typeof longBridge !== 'undefined' && longBridge && longBridge.walk && longBridge.walk.length > 2) {
+      var w0 = longBridge.walk[0], w1 = longBridge.walk[longBridge.walk.length - 1];
+      bridgeRail(new V3(w0.x, w0.y - 0.30, w0.z), new V3(w1.x, w1.y - 0.30, w1.z), 2.4);
+    }
+    // 橋頭與碼頭的燈柱：燈罩下面繞著燈柱往下盤 2.5 圈（燈柱半徑約 0.07）
+    if (typeof GLOW_LAMPS !== 'undefined') {
+      var nS = lite ? 6 : 10;
+      GLOW_LAMPS.forEach(function (p, j) {
+        for (var i = 0; i < nS; i++) {
+          var f = i / (nS - 1), a = f * Math.PI * 5 + j;
+          out.push([bulb, BULB_COLORS[(i + j) % BULB_COLORS.length], T(p.x + Math.cos(a) * 0.2, p.y - 0.75 - f * 2.0, p.z + Math.sin(a) * 0.2), ch + (nS - i) * 0.6]);
+        }
+        ch += 3;
+      });
+    }
+    // 剖面小屋：後牆與側牆的牆頂收邊下面，沿著內側垂一排（[島, x, z, 寬, 深, 牆高, 側牆在哪一邊]）
+    var ROOMS = [[2, 9.6, -2.4, 6.4, 6.4, 4.6, 1], [3, -7.5, 9.6, 13.3, 3.7, 5.4, -1], [3, 8.2, 5.4, 9, 7.6, 4.8, 1],
+                 [5, -2.4, 2.6, 10.4, 8.6, 3.8, -1], [6, -7.4, 0.6, 6.6, 6.6, 4.6, -1], [7, -8.6, 2.6, 7.4, 6.8, 4.8, -1]];
+    ROOMS.forEach(function (r) {
+      var mod = ISLAND_MODULES.find(function (m) { return m.id === r[0]; });
+      if (!mod || !mod._bld) return;
+      var x = r[1], z = r[2], w = r[3], d = r[4], h = r[5], side = r[6], y = mod._baseTop + h - 0.14, inset = 0.14;
+      var P = function (px, pz) { return mod._bld.localToWorld(new V3(px, y, pz)); };
+      var zb = z - d / 2 + inset, xs = x + side * (w / 2 - inset);
+      var pts = [P(x - side * w / 2, zb), P(xs, zb), P(xs, z + d / 2)];     // 後牆一端 → 轉角 → 側牆前端
+      for (var s = 0; s < 2; s++) {
+        var a = pts[s], b = pts[s + 1], n = Math.max(1, Math.round(a.distanceTo(b) / 1.7));
+        for (var i = 0; i < n; i++) {
+          var A2 = a.clone().lerp(b, i / n), B2 = a.clone().lerp(b, (i + 1) / n);
+          swag(out, A2, B2, lite ? 2 : 3, 0.16, bulb, i, ch, 0.6); ch += 1.8;
+        }
+      }
+    });
+    // 臺北 101：八節的每一節，頂端收邊下面繞一圈（半寬 3.42；四個角有金色飾件，角落留空）
+    var m13 = ISLAND_MODULES.find(function (m) { return m.id === 13; });
+    if (m13 && m13._bld) {
+      var per = lite ? 4 : 7, HW = 3.42;
+      for (var k = 0; k < 8; k++) {
+        var yS = m13._baseTop + 14.35 + 3.72 * k + 3.42;
+        [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(function (nrm, fi) {
+          var tx = -nrm[1], tz = nrm[0];
+          for (var i = 0; i < per; i++) {
+            var u = -0.82 + 1.64 * (i + 0.5) / per;
+            var p = m13._bld.localToWorld(new V3(nrm[0] * HW + tx * u * HW, yS - 0.12 * Math.sin(Math.PI * ((i + 0.5) / per)), nrm[1] * HW + tz * u * HW));
+            out.push([bulb, BULB_COLORS[(i + k + fi) % BULB_COLORS.length], T(p.x, p.y, p.z), k * 2.4 + (fi * per + i) * 0.5]);
+          }
+        });
+      }
+    }
+  }
+
+  // ---- 交通船上的燈串（船的座標）：船艙頂一圈，再從船艙頂兩端垂到船頭、船尾 ----
+  //   船艙頂板 3.0 × 5.6（頂面 y 3.63）；船頭、船尾的舷牆頂約在 z ±5.3、y 2.05（transport.py 的 ferry）
+  function ferryBulbs() {
+    var out = [], lite = IS_COARSE_POINTER, bulb = new THREE.OctahedronGeometry(0.14, 0), V3 = THREE.Vector3, ch = 0;
+    var c = [new V3(-1.56, 3.42, -2.86), new V3(1.56, 3.42, -2.86), new V3(1.56, 3.42, 2.86), new V3(-1.56, 3.42, 2.86)];
+    for (var s = 0; s < 4; s++) { var a = c[s], b = c[(s + 1) % 4], n = Math.round(a.distanceTo(b) / (lite ? 1.3 : 0.8)); for (var i = 0; i < n; i++) out.push([bulb, BULB_COLORS[(ch | 0) % BULB_COLORS.length], T(a.x + (b.x - a.x) * i / n, a.y, a.z + (b.z - a.z) * i / n), ch++ * 0.6]); }
+    [-1, 1].forEach(function (sg) { swag(out, new V3(0, 3.7, sg * 2.8), new V3(0, 2.1, sg * 5.3), lite ? 4 : 7, 0.3, bulb, 2, ch, 0.6); ch += 5; });
+    return out;
+  }
+
   // ---- 飄雪 ----
   function buildSnow() {
     var N = IS_COARSE_POINTER ? 450 : 900, BOX = 560, H = 230;
-    var pos = new Float32Array(N * 3), vel = new Float32Array(N), ph = new Float32Array(N), rnd = seededRandom(2412);
+    // 每片雪的大小不同（小片多、大片少），大片落得稍快、左右飄得大一點
+    var pos = new Float32Array(N * 3), vel = new Float32Array(N), ph = new Float32Array(N), size = new Float32Array(N), drift = new Float32Array(N), rnd = seededRandom(2412);
     for (var k = 0; k < N; k++) {
       pos[k * 3] = (rnd() - 0.5) * BOX; pos[k * 3 + 1] = rnd() * H; pos[k * 3 + 2] = (rnd() - 0.5) * BOX;
-      vel[k] = 14 + rnd() * 14; ph[k] = rnd() * 6.283;
+      size[k] = 0.5 + Math.pow(rnd(), 2.2) * 1.2;
+      vel[k] = 9 + size[k] * 10 + rnd() * 6; ph[k] = rnd() * 6.283; drift[k] = 2.5 + size[k] * 3 + rnd() * 2;
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
     var cvs = document.createElement('canvas'); cvs.width = cvs.height = 32;
     var ctx = cvs.getContext('2d'), gr = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -99,12 +224,16 @@
     mat.userData.linear = true;
     // 靠近鏡頭的雪點不要變成一大團：限制在螢幕上的大小
     var maxPx = (9 * renderer.getPixelRatio()).toFixed(1), minPx = (1.6 * renderer.getPixelRatio()).toFixed(1);
+    //   落到接近島面與海面的高度（y 24 → 8）慢慢變淡，不會一下子消失
     mat.onBeforeCompile = function (shader) {
-      shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp(gl_PointSize, ' + minPx + ', ' + maxPx + ');\n#include <logdepthbuf_vertex>');
+      shader.vertexShader = 'attribute float aSize;\nvarying float vFade;\n' + shader.vertexShader
+        .replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp(gl_PointSize * aSize, ' + minPx + ', ' + maxPx + ' * aSize);\n  vFade = smoothstep(8.0, 24.0, (modelMatrix * vec4(transformed, 1.0)).y);\n#include <logdepthbuf_vertex>');
+      shader.fragmentShader = 'varying float vFade;\n' + shader.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= vFade;\n#include <alphatest_fragment>');
     };
+    mat.customProgramCacheKey = function () { return 'xmas-snow'; };
     var pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false; pts.raycast = function () {}; pts.renderOrder = 4;
-    return { pts: pts, pos: pos, vel: vel, ph: ph, N: N, H: H };
+    return { pts: pts, pos: pos, vel: vel, ph: ph, drift: drift, N: N, H: H };
   }
 
   // ---- 樹冠表面上的點：從樹冠中心往外打一條射線，取最外面的交點 ----
@@ -185,12 +314,124 @@
     return r;
   }
 
+  // ---- 屋頂積雪：依島上模型的形狀，在「朝上、上方沒有東西擋住」的面加一層有厚度的雪 ----
+  //   先把整座島（模型＋保留的程式造景＋造景人物）從正上方投影成高度圖，只有最上面那一層才會積雪；
+  //   太低的面（地面、步道、桌面、椅面）不積雪，免得蓋到人物和互動物件
+  var SNOW_MIN_H = 3.0, SNOW_THICK = 0.17, SNOW_CELL = 0.25;
+  var snowRoofMat = null, snowRoofDone = {}, snowAll = { pos: [], nor: [], mesh: null };
+  function visibleChain(o) { for (var p = o; p; p = p.parent) if (!p.visible) return false; return true; }
+  function roofSnow(mod, group) {
+    if (!group || snowRoofDone[mod.id]) return null;
+    var bld = group.parent; if (!bld) return null;
+    bld.updateWorldMatrix(true, true);
+    var top = tileTop(mod), cx = mod.gridPos.x, cz = mod.gridPos.z, R = (mod._hexR || 30) + 4;
+    var N = Math.ceil(R * 2 / SNOW_CELL), hmap = new Float32Array(N * N).fill(-1e9);
+    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3();
+    function eachTri(mesh, fn) {
+      var g = mesh.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count, mw = mesh.matrixWorld;
+      for (var i = 0; i < n; i += 3) {
+        a.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(mw);
+        b.fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1).applyMatrix4(mw);
+        c.fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2).applyMatrix4(mw);
+        fn(a, b, c);
+      }
+    }
+    function gx(x) { return (x - cx + R) / SNOW_CELL; }
+    function gz(z) { return (z - cz + R) / SNOW_CELL; }
+    // 1. 高度圖（每格記最高的面）
+    bld.traverse(function (o) {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position || !visibleChain(o)) return;
+      if (o.material && o.material.transparent && o.material.opacity < 0.5) return;
+      eachTri(o, function (A, B, C) {
+        var x0 = Math.max(0, Math.floor(Math.min(gx(A.x), gx(B.x), gx(C.x)))), x1 = Math.min(N - 1, Math.ceil(Math.max(gx(A.x), gx(B.x), gx(C.x))));
+        var z0 = Math.max(0, Math.floor(Math.min(gz(A.z), gz(B.z), gz(C.z)))), z1 = Math.min(N - 1, Math.ceil(Math.max(gz(A.z), gz(B.z), gz(C.z))));
+        var d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+        if (Math.abs(d) < 1e-6) return;                            // 垂直的面：從上面看不到（牆頂另有朝上的面）
+        var ymax = Math.max(A.y, B.y, C.y);
+        for (var iz = z0; iz <= z1; iz++) for (var ix = x0; ix <= x1; ix++) {
+          var k = iz * N + ix;
+          if (hmap[k] >= ymax) continue;
+          var px = cx - R + (ix + 0.5) * SNOW_CELL, pz = cz - R + (iz + 0.5) * SNOW_CELL;
+          var w1 = ((B.z - C.z) * (px - C.x) + (C.x - B.x) * (pz - C.z)) / d, w2 = ((C.z - A.z) * (px - C.x) + (A.x - C.x) * (pz - C.z)) / d, w3 = 1 - w1 - w2;
+          if (w1 < -0.02 || w2 < -0.02 || w3 < -0.02) continue;
+          var y = w1 * A.y + w2 * B.y + w3 * C.y;
+          if (y > hmap[k]) hmap[k] = y;
+        }
+      });
+    });
+    function hAt(x, z) { var ix = Math.floor(gx(x)), iz = Math.floor(gz(z)); if (ix < 0 || iz < 0 || ix >= N || iz >= N) return -1e9; return hmap[iz * N + ix]; }
+    // 2. 會積雪的面：朝上、夠高、上方沒有被擋住；雪的頂面往上抬 SNOW_THICK，外緣往下接一圈側邊，看起來有厚度
+    var pos = [], nor = [], edgeCount = {}, tris = [];
+    var key = function (v) { return Math.round(v.x * 50) + ',' + Math.round(v.y * 50) + ',' + Math.round(v.z * 50); };
+    group.children.forEach(function (m) {
+      if (!m.isMesh || (m.material && m.material.transparent)) return;
+      eachTri(m, function (A, B, C) {
+        nrm.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A));
+        var area = nrm.length() / 2; if (area < 0.04) return;
+        nrm.divideScalar(area * 2);
+        if (nrm.y < 0.82) return;
+        var my = (A.y + B.y + C.y) / 3; if (my < top + SNOW_MIN_H) return;
+        // 大的面切成小塊再逐塊檢查：屋頂上有水塔、冷氣機時，只有沒被擋住的地方積雪
+        (function split(P, Q, S, depth) {
+          // 檢查重心與三個角（往內縮一點）：全部沒被擋住就整片積雪、全部被擋住就不積雪，只有一部分被擋住才切小再檢查
+          var cxm = (P.x + Q.x + S.x) / 3, czm = (P.z + Q.z + S.z) / 3, cy = (P.y + Q.y + S.y) / 3, open = 0;
+          var test = [[cxm, czm, cy]].concat([P, Q, S].map(function (v) { return [v.x + (cxm - v.x) * 0.15, v.z + (czm - v.z) * 0.15, v.y + (cy - v.y) * 0.15]; }));
+          test.forEach(function (q) { if (hAt(q[0], q[1]) <= q[2] + 0.2) open++; });
+          var L = Math.max(P.distanceTo(Q), Q.distanceTo(S), S.distanceTo(P));
+          if (open > 0 && open < 4 && L > 0.8 && depth < 8) {
+            var lpq = P.distanceTo(Q), lqs = Q.distanceTo(S);
+            if (L === lpq) { var m1 = P.clone().lerp(Q, 0.5); split(P, m1, S, depth + 1); split(m1, Q, S, depth + 1); }
+            else if (L === lqs) { var m2 = Q.clone().lerp(S, 0.5); split(P, Q, m2, depth + 1); split(P, m2, S, depth + 1); }
+            else { var m3 = S.clone().lerp(P, 0.5); split(P, Q, m3, depth + 1); split(m3, Q, S, depth + 1); }
+            return;
+          }
+          if (open < 3) return;                                                                 // 上面有別的東西
+          var t = [P.clone(), Q.clone(), S.clone()];
+          tris.push(t);
+          [[0, 1], [1, 2], [2, 0]].forEach(function (p) { var k1 = key(t[p[0]]), k2 = key(t[p[1]]), ek = k1 < k2 ? k1 + '|' + k2 : k2 + '|' + k1; edgeCount[ek] = (edgeCount[ek] || 0) + 1; });
+        })(A.clone(), B.clone(), C.clone(), 0);
+      });
+    });
+    if (!tris.length) { snowRoofDone[mod.id] = true; return null; }
+    tris.forEach(function (t) {
+      t.forEach(function (v) { pos.push(v.x, v.y + SNOW_THICK, v.z); nor.push(0, 1, 0); });
+      [[0, 1], [1, 2], [2, 0]].forEach(function (p) {
+        var v1 = t[p[0]], v2 = t[p[1]], k1 = key(v1), k2 = key(v2), ek = k1 < k2 ? k1 + '|' + k2 : k2 + '|' + k1;
+        if (edgeCount[ek] !== 1) return;                         // 只有外緣才需要側邊
+        var ox = v2.z - v1.z, oz = -(v2.x - v1.x), ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+        var o = t[3 - p[0] - p[1]];                              // 讓側邊朝外（遠離三角形的第三個點）
+        if ((o.x - v1.x) * ox + (o.z - v1.z) * oz > 0) { ox = -ox; oz = -oz; }
+        var u1 = [v1.x, v1.y + SNOW_THICK, v1.z], u2 = [v2.x, v2.y + SNOW_THICK, v2.z], d1 = [v1.x + ox * 0.03, v1.y - 0.01, v1.z + oz * 0.03], d2 = [v2.x + ox * 0.03, v2.y - 0.01, v2.z + oz * 0.03];
+        [u1, d1, u2, u2, d1, d2].forEach(function (q) { pos.push(q[0], q[1], q[2]); nor.push(ox, 0.25, oz); });
+      });
+    });
+    if (!snowRoofMat) {
+      // 建築本身是淺灰白色：雪要比屋頂更亮（帶一點自發光），才分得出來；入夜後自發光減弱
+      snowRoofMat = new THREE.MeshStandardMaterial({ color: lin('#ffffff'), emissive: lin('#dce8ff'), emissiveIntensity: 0.22, roughness: 0.9, side: THREE.DoubleSide });
+      snowRoofMat.userData.linear = true;
+      nightLinked.push({ apply: function (n) { snowRoofMat.emissiveIntensity = 0.22 * (1 - 0.75 * n); } });
+      if (typeof nightFactor === 'number') snowRoofMat.emissiveIntensity = 0.22 * (1 - 0.75 * nightFactor);
+    }
+    snowRoofDone[mod.id] = true;
+    // 所有島的積雪合成一個網格（只多一次繪製）：每載入一座島就重新合併一次
+    snowAll.pos = snowAll.pos.concat(pos); snowAll.nor = snowAll.nor.concat(nor);
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(snowAll.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(snowAll.nor, 3));
+    if (!snowAll.mesh) {
+      snowAll.mesh = new THREE.Mesh(geo, snowRoofMat);
+      snowAll.mesh.receiveShadow = true; snowAll.mesh.raycast = function () {};
+      return snowAll.mesh;
+    }
+    snowAll.mesh.geometry.dispose(); snowAll.mesh.geometry = geo;
+    return null;
+  }
+
   function build() {
     if (state) return;
     var hospital = ISLAND_MODULES.find(function (m) { return m.id === 0; });
     var pending = [];                              // 全部建好才一次加進場景：中途出錯就什麼都不加，維持原始風格
-    var twinkle = [0, 1, 2].map(function () { var m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.linear = true; return m; });
-    var twinkleSway = [0, 1, 2].map(function () { var m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.linear = true; addWindSway(m, 0.034); return m; });
+    var chase = chaseMaterial(false), chaseSway = chaseMaterial(true);
 
     // ---------- 飄雪 ----------
     var snow = buildSnow();
@@ -207,10 +448,9 @@
       var lowDirs = (lite ? [[20, 8], [140, 12], [260, 6], [80, 42], [200, 46]] : [[20, 8], [92, 14], [164, 6], [236, 12], [308, 8], [56, 44], [176, 48], [296, 42]]).map(function (d) { return [d[0] * D, d[1] * D]; });
       var highDirs = (lite ? [[40, 18], [220, 22]] : [[40, 18], [160, 24], [280, 16]]).map(function (d) { return [d[0] * D, d[1] * D]; });
       var pts = crownPoints(V.lowGeo, LOW_C, lowDirs).concat(crownPoints(V.highGeo, HIGH_C, highDirs));
-      var groups = [[], [], []];
-      pts.forEach(function (p, i) { groups[i % 3].push(bulbPart(p.x, p.y, p.z, BULB_COLORS[(i * 2) % BULB_COLORS.length], 0.23)); });
-      var mats = treeMatrices(islandTrees);
-      groups.forEach(function (g, k) { if (g.length) pending.push(instanced(mergeColored(g), twinkleSway[k], mats)); });
+      var treeBulbs = [];
+      pts.forEach(function (p, i) { treeBulbs.push(bulbPart(p.x, p.y, p.z, BULB_COLORS[(i * 2) % BULB_COLORS.length], 0.23).concat([i * 0.9])); });
+      if (treeBulbs.length) pending.push(instanced(chaseGeometry(treeBulbs), chaseSway, treeMatrices(islandTrees)));
     }
     var capPos = [], capNor = [];
     snowCapGeometry(V.lowGeo, LOW_C, capPos, capNor);
@@ -227,7 +467,7 @@
 
     // ---------- 每座島的外牆掛一圈燈串（一段一段垂下來的弧形），全島畫面也看得到 ----------
     //   島是六邊形：頂點在 0°、60°…（半徑 = _hexR），頂面往下 2.4 才是垂直的外牆；燈掛在外牆上，不碰到島上的步道與橋面
-    var staticLights = [[], [], []];
+    var staticLights = [];
     (function rimLights() {
       var bulb = new THREE.OctahedronGeometry(0.27, 0), perSwag = IS_COARSE_POINTER ? 3 : 5, idx = 0;
       ISLAND_MODULES.forEach(function (m) {
@@ -241,7 +481,7 @@
             for (var b = 0; b < perSwag; b++) {
               var f = (b + 0.5) / perSwag, u = (sw + f) / nSwag;
               var x = m.gridPos.x + x0 + (x1 - x0) * u + ox, z = m.gridPos.z + z0 + (z1 - z0) * u + oz, y = yTop - sag * Math.sin(Math.PI * f);
-              staticLights[idx % 3].push([bulb, BULB_COLORS[idx % BULB_COLORS.length], T(x, y, z)]);
+              staticLights.push([bulb, BULB_COLORS[idx % BULB_COLORS.length], T(x, y, z), idx * 0.55]);
               idx++;
             }
           }
@@ -273,13 +513,13 @@
         var frontZ = TZ; while (frontZ < TZ + 8 && roofAt(0, frontZ + 0.1) !== null && Math.abs(roofAt(0, frontZ + 0.1) - roofY) < 0.05) frontZ += 0.1;   // 雨遮前緣
         var halfW = 0; while (halfW < 14 && roofAt(halfW + 0.1, TZ) !== null && Math.abs(roofAt(halfW + 0.1, TZ) - roofY) < 0.05) halfW += 0.1;            // 雨遮半寬
         var O = T(cx, roofY, cz + TZ);                                       // 樹的底部中心
-        var flat = [], smooth = [], lights = staticLights;
+        var flat = [], smooth = [], treeP = [], snowP = [], lights = staticLights;   // treeP、snowP：程式畫的樹與雪人（Blender 模型載入後收起來）
         // 樹幹、四層樹冠、每層頂端的積雪
-        flat.push([new THREE.CylinderGeometry(0.42, 0.5, 1.3, 8), '#6b4a2f', M(O, T(0, 0.65, 0))]);
+        treeP.push([new THREE.CylinderGeometry(0.42, 0.5, 1.3, 8), '#6b4a2f', M(O, T(0, 0.65, 0))]);
         TIERS.forEach(function (t, k) {
-          flat.push([new THREE.ConeGeometry(t[0], t[1], 10), k % 2 ? '#23864b' : '#1c7340', M(O, T(0, t[2] + t[1] / 2, 0), RY(k * 0.31))]);
+          treeP.push([new THREE.ConeGeometry(t[0], t[1], 10), k % 2 ? '#23864b' : '#1c7340', M(O, T(0, t[2] + t[1] / 2, 0), RY(k * 0.31))]);
           var sh = t[1] * 0.36;
-          flat.push([new THREE.ConeGeometry(t[0] * 0.39, sh, 10), '#f4f8ff', M(O, T(0, t[2] + t[1] - sh / 2 + 0.04, 0), RY(k * 0.31))]);
+          treeP.push([new THREE.ConeGeometry(t[0] * 0.39, sh, 10), '#f4f8ff', M(O, T(0, t[2] + t[1] - sh / 2 + 0.04, 0), RY(k * 0.31))]);
         });
         // 彩球：沿著每一層的斜面
         var ORN = ['#e11d48', '#f5b301', '#e2e8f0', '#e11d48', '#f5b301'];
@@ -296,7 +536,7 @@
         for (var i2 = 0; i2 < NB; i2++) {
           var u = i2 / (NB - 1), y2 = 1.35 + u * (TREE_TOP - 1.35 - 0.55), a2 = u * Math.PI * 2 * 5, r2 = treeRadiusAt(y2) + 0.1;
           var mb = M(O, T(Math.cos(a2) * r2, y2, Math.sin(a2) * r2));
-          lights[i2 % 3].push([new THREE.IcosahedronGeometry(0.18, 0), BULB_COLORS[i2 % BULB_COLORS.length], mb]);
+          lights.push([new THREE.IcosahedronGeometry(0.18, 0), BULB_COLORS[i2 % BULB_COLORS.length], mb, i2 * 0.5]);
         }
         // 禮物盒（都在樹的外圍、雨遮範圍內）
         [[-3.6, 1.2, 1.25, 1.0, 1.25, '#dc2626', '#fbbf24', 0.25], [-2.5, 2.9, 0.95, 0.8, 0.95, '#2563eb', '#f8fafc', -0.3],
@@ -305,7 +545,7 @@
         });
         // 雪人（面向正前方）：三顆雪球、紅蘿蔔鼻子、眼睛、鈕扣、紅圍巾、樹枝手、高帽
         var SM = M(O, T(6.2, 0, 0.3));
-        var sm = function (geo, color, m) { smooth.push([geo, color, M(SM, m)]); };
+        var sm = function (geo, color, m) { snowP.push([geo, color, M(SM, m)]); };
         sm(new THREE.SphereGeometry(1.0, 16, 12), '#f8fbff', T(0, 0.88, 0));
         sm(new THREE.SphereGeometry(0.72, 16, 12), '#f8fbff', T(0, 2.22, 0));
         sm(new THREE.SphereGeometry(0.5, 14, 10), '#f8fbff', T(0, 3.2, 0));
@@ -322,12 +562,26 @@
         var edgeZ = frontZ - TZ + 0.14, span = Math.max(2, halfW - 0.3), nEdge = Math.round(span * 2 / 0.85);
         for (var e2 = 0; e2 <= nEdge; e2++) {
           var x2 = -span + (span * 2) * e2 / nEdge;
-          lights[e2 % 3].push([new THREE.IcosahedronGeometry(0.18, 0), BULB_COLORS[(e2 * 3) % BULB_COLORS.length], M(O, T(x2, -0.26 - 0.1 * Math.abs(Math.sin(e2 * Math.PI / 4)), edgeZ))]);
+          lights.push([new THREE.IcosahedronGeometry(0.18, 0), BULB_COLORS[(e2 * 3) % BULB_COLORS.length], M(O, T(x2, -0.26 - 0.1 * Math.abs(Math.sin(e2 * Math.PI / 4)), edgeZ)), e2 * 0.6]);
         }
         var flatMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }); flatMat.userData.linear = true;
         var smoothMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }); smoothMat.userData.linear = true;
         var mFlat = new THREE.Mesh(mergeColored(flat), flatMat), mSmooth = new THREE.Mesh(mergeColored(smooth), smoothMat);
-        [mFlat, mSmooth].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; m.raycast = function () {}; pending.push(m); });
+        var mTree = new THREE.Mesh(mergeColored(treeP), flatMat), mSnowman = new THREE.Mesh(mergeColored(snowP), smoothMat);
+        [mFlat, mSmooth, mTree, mSnowman].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; m.raycast = function () {}; pending.push(m); });
+        // Blender 做的聖誕樹與雪人（assets/models/xmas.glb）：載入完成才換上，失敗就維持程式畫的版本
+        if (typeof loadModelFile === 'function' && typeof mergeModelParts === 'function' && !(typeof MODEL_OFF !== 'undefined' && MODEL_OFF)) {
+          loadModelFile('xmas').then(function (g) {
+            var parts = [], base = O.clone();
+            g.scene.traverse(function (o) { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material, m: base.clone().multiply(o.matrixWorld) }); });
+            if (!parts.length) return;
+            var grp = mergeModelParts(parts);
+            grp.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.raycast = function () {}; } });
+            scene.add(grp);
+            mTree.visible = false; mSnowman.visible = false;
+            markShadowDirty();
+          }).catch(function (err) { console.warn('[聖誕主題] 聖誕樹模型載入失敗，維持程式畫的版本', err); });
+        }
         // 樹頂的星星：自己會發亮、慢慢轉；外面一圈柔和的光暈
         var shp = new THREE.Shape();
         for (var p2 = 0; p2 < 10; p2++) { var ang = Math.PI / 2 + p2 * Math.PI / 5, rr = p2 % 2 ? 0.34 : 0.8; if (p2) shp.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); else shp.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
@@ -351,7 +605,17 @@
       }
     }
 
-    staticLights.forEach(function (g, k) { if (g.length) { var m = new THREE.Mesh(mergeColored(g), twinkle[k]); m.raycast = function () {}; pending.push(m); } });
+    // 新增的燈串（橋、燈柱、小屋、101）；量不到的就略過，不影響其他裝飾
+    try { scene.updateMatrixWorld(true); extraLights(staticLights); } catch (err) { console.warn('[聖誕主題] 部分燈串沒有加上', err); }
+    if (staticLights.length) { var mL = new THREE.Mesh(chaseGeometry(staticLights), chase); mL.raycast = function () {}; mL.frustumCulled = false; pending.push(mL); }
+
+    // 交通船上的燈串：所有的船共用一個實例化網格，每幀跟著船移動
+    var ferryLights = null;
+    if (typeof ferries !== 'undefined' && ferries && ferries.list && ferries.list.length) {
+      var fm = instanced(chaseGeometry(ferryBulbs()), chase, ferries.list.map(function (f) { return f.g.matrixWorld.clone(); }));
+      pending.push(fm);
+      ferryLights = { mesh: fm, list: ferries.list };
+    }
 
     // ---------- 兩位醫師的聖誕帽 ----------
     var hats = [];
@@ -369,6 +633,14 @@
 
     // ---------- 全部建好：加進場景 ----------
     pending.forEach(function (o) { scene.add(o); });
+
+    // ---------- 屋頂積雪：已經換上模型的島先做；之後才載入完成的島，載入時再做 ----------
+    var addRoofSnow = function (mod, group) {
+      try { var m = roofSnow(mod, group); if (m) scene.add(m); markShadowDirty(); }
+      catch (err) { console.warn('[聖誕主題] 屋頂積雪沒有加上：島 ' + mod.id, err); snowRoofDone[mod.id] = true; }
+    };
+    ISLAND_MODULES.forEach(function (m) { if (m._modelGroup) addRoofSnow(m, m._modelGroup); });
+    document.addEventListener('islandmodel', function (ev) { addRoofSnow(ev.detail.mod, ev.detail.group); });
 
     // 遠山的山頂積雪：把高處的地形顏色調白（只在主題載入時調整；期間外主題不載入，所以不需要還原）
     var terrain = null;
@@ -390,21 +662,24 @@
     // 期間內不下太陽雨、不出彩虹（下的是雪）
     if (typeof weather !== 'undefined' && weather && weather.phase === 'idle') weather.nextAt = Infinity;
 
-    state = { snow: snow, twinkle: twinkle.concat(twinkleSway), decor: decor, hats: hats, night: nightFactor, lastT: null };
+    state = { snow: snow, decor: decor, hats: hats, ferryLights: ferryLights, night: nightFactor, lastT: null };
     nightLinked.push({ apply: function (n) { state.night = n; } });
     setLights(0);
     updateHats();
     markShadowDirty();
   }
 
-  // 彩燈亮度：三組輪流明暗；入夜後整體更亮（星星的光暈也是）
+  // 彩燈亮度：亮點沿著燈串流動（追逐燈）；入夜後整體更亮（星星的光暈也是）
   function setLights(t) {
-    var n = state.night, base = 0.82 + 0.5 * n;
-    state.twinkle.forEach(function (m, i) {
-      var k = i % 3, tw = 0.62 + 0.38 * Math.sin(t * 2.4 + k * 2.094);
-      m.color.setScalar(base * tw);
-    });
+    var n = state.night;
+    CHASE.uT.value = t; CHASE.uBase.value = 0.82 + 0.5 * n;
     if (state.decor) state.decor.haloMat.opacity = 0.22 + 0.5 * n;
+  }
+  // 交通船的燈跟著船（船的位置每幀更新，這裡直接用船這一幀的位置）
+  function updateFerryLights() {
+    var F = state.ferryLights; if (!F) return;
+    F.list.forEach(function (f, i) { f.g.updateMatrixWorld(); F.mesh.setMatrixAt(i, f.g.matrixWorld); });
+    F.mesh.instanceMatrix.needsUpdate = true;
   }
 
   // 聖誕帽跟著醫師的頭：直接用醫師頭髮那一件的位置（同一個人、同一幀），所以走路、進出門口的縮放都一致
@@ -424,11 +699,13 @@
       var i = k * 3, y = pos[i + 1] - s.vel[k] * d;
       if (y < 0) y += s.H;
       pos[i + 1] = y;
-      pos[i] += Math.sin(t * 0.7 + s.ph[k]) * 5 * d;
+      pos[i] += Math.sin(t * 0.7 + s.ph[k]) * s.drift[k] * d;
+      pos[i + 2] += Math.cos(t * 0.53 + s.ph[k] * 1.3) * s.drift[k] * 0.5 * d;
     }
     s.pts.geometry.attributes.position.needsUpdate = true;
     s.pts.position.set(controls.target.x, 0, controls.target.z);
     setLights(t);
+    updateFerryLights();
     if (state.decor) state.decor.star.rotation.y = t * 0.6;
     updateHats();
   }
