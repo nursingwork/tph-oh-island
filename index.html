@@ -4040,10 +4040,11 @@
       return { s: Math.hypot(gx, gz), gx, gz };
     }
 
-    // [簡潔版] 以原本依高度的漸層為底，只淡淡加上三樣：成片樹林稍深的綠、很陡的坡露出岩色、山頂的岩石
+    // [加強版] 以原本依高度的漸層為底，淡淡加上：成片樹林稍深的綠、樹林外緣一圈偏黃的綠、草地上深淺不一的塊、
+    //   很陡的坡露出岩色、山頂的岩石
     function paintTerrain(geo) {
       const P = geo.attributes.position, N = geo.attributes.normal, C = geo.attributes.color;
-      const wood = lin(0x5f9452), rock = lin(0x9a8f7e), peak = lin(0xbdb6a8);
+      const wood = lin(0x5f9452), rock = lin(0x9a8f7e), peak = lin(0xbdb6a8), edge = lin(0x9fbf6a), meadowD = lin(0x7fae62), meadowL = lin(0xb5d48a);
       const c = new THREE.Color();
       const ss = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
       for (let i = 0; i < P.count; i++) {
@@ -4051,8 +4052,13 @@
         if (y < 6) continue;                                           // 海床、沙灘維持原本的顏色
         const x = P.getX(i), z = P.getZ(i), ny = N.getY(i);
         c.setRGB(C.getX(i), C.getY(i), C.getZ(i));
-        const fw = ss(0.05, 0.25, terrainWood(x, z)) * ss(10, 18, y) * (1 - ss(110, 135, y));
-        if (fw > 0) c.lerp(wood, fw * 0.45);
+        const tw = terrainWood(x, z), band = ss(10, 18, y) * (1 - ss(110, 135, y));
+        const patch = Math.sin(x * 0.043 + z * 0.017 + 0.8) * Math.sin(z * 0.051 - x * 0.012 + 2.1);   // 草地上的深淺塊
+        if (patch > 0.25) c.lerp(meadowD, ss(0.25, 0.7, patch) * band * 0.3);
+        else if (patch < -0.3) c.lerp(meadowL, ss(-0.3, -0.75, patch) * band * 0.3);
+        c.lerp(edge, ss(-0.12, 0.02, tw) * (1 - ss(0.05, 0.15, tw)) * band * 0.45);   // 樹林外緣
+        const fw = ss(0.05, 0.25, tw) * band;
+        if (fw > 0) c.lerp(wood, fw * 0.55);
         c.lerp(rock, ss(0.62, 0.48, ny) * ss(8, 14, y) * 0.6);
         c.lerp(peak, ss(135, 170, y) * 0.7);
         C.setXYZ(i, c.r, c.g, c.b);
@@ -4066,7 +4072,7 @@
       loadModelFile('rocks').then(g => {
         if (!g) return;
         try {
-          const kinds = ['rock-boulder', 'rock-cluster', 'rock-slab'], geos = {};
+          const kinds = ['rock-boulder', 'rock-cluster', 'rock-slab', 'rock-flat', 'rock-pebbles'], geos = {};
           kinds.forEach(name => {
             const parts = propParts(g, name);
             if (!parts) throw new Error('模型裡沒有 ' + name);
@@ -4150,22 +4156,22 @@
 
     // 岩石的位置：沿著海岸線一圈（往海的那側）與山坡的陡處；避開島的周圍、帆船的航線、山上的樹
     function placeMountainRocks() {
-      const rand = seededRandom(9137), out = { 'rock-boulder': [], 'rock-cluster': [], 'rock-slab': [] };
+      const rand = seededRandom(9137), out = { 'rock-boulder': [], 'rock-cluster': [], 'rock-slab': [], 'rock-flat': [], 'rock-pebbles': [] };
       const mobile = IS_COARSE_POINTER;
       const nearIsland = (x, z) => ISLAND_CLEARING_ZONES.some(zn => zn.r < 150 && Math.hypot(x - zn.x, z - zn.z) < zn.r + 18) ||
         ISLAND_MODULES.some(m => Math.hypot(x - m.gridPos.x, z - m.gridPos.z) < 70);
       const nearBoat = (x, z) => typeof boats !== 'undefined' && boats && boats.list.some(b => Math.abs(Math.hypot((x - b.cx), (z - b.cz) / b.ez) - b.r) < 16);
       const nearTree = (x, z, r) => treePlacements.some(t => t.far && Math.hypot(t.x - x, t.z - z) < r);
       // 海岸：每個方位往外找第一個陸地點
-      const NC = mobile ? 30 : 52;                 // [簡潔版] 海岸只放少量
+      const NC = mobile ? 44 : 80;                 // [加強版] 比簡潔版多一些（礁群、大石、平台礁、碎石堆）
       for (let i = 0; i < NC; i++) {
         const th = (i + rand() * 0.8) / NC * Math.PI * 2;
         let rc = 0;
         for (let r = 280; r < 760; r += 2) { if (getTerrainElevation(Math.cos(th) * r, Math.sin(th) * r) > -5) { rc = r; break; } }
         if (!rc) continue;
         const k = rand();
-        const name = k < 0.45 ? 'rock-cluster' : 'rock-boulder';
-        const s = name === 'rock-cluster' ? 3.5 + rand() * 3.5 : 3.5 + rand() * 4;
+        const name = k < 0.35 ? 'rock-cluster' : k < 0.65 ? 'rock-boulder' : k < 0.85 ? 'rock-flat' : 'rock-pebbles';
+        const s = name === 'rock-cluster' ? 3.5 + rand() * 3.5 : name === 'rock-flat' ? 3.5 + rand() * 3 : name === 'rock-pebbles' ? 3 + rand() * 2.5 : 3.5 + rand() * 4;
         const rr = rc - (1 + rand() * 7);
         const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
         if (nearIsland(x, z) || nearBoat(x, z)) continue;
@@ -4173,7 +4179,7 @@
       }
       // 山坡：陡的地方放層狀裸岩（順著坡面傾斜），偶爾一顆大石
       const zones = [[-440, -500, 300], [-520, -120, 320], [260, -460, 260], [520, -580, 300], [-420, 320, 280], [400, 350, 260]];
-      const NS = mobile ? 16 : 30;                 // [簡潔版] 山坡只在很陡的地方放幾顆
+      const NS = mobile ? 26 : 50;                 // [加強版] 山坡的陡處多放一些
       let tries = 0, placed = 0;
       while (placed < NS && tries < NS * 30) {
         tries++;
@@ -4184,10 +4190,10 @@
         if (y < 10) continue;
         const sl = terrainSlope(x, z);
         if (sl.s < 0.5) continue;
-        const slab = rand() < 0.5, s = slab ? 4 + rand() * 4 : 3 + rand() * 3;
+        const kr = rand(), slab = kr < 0.45, peb = kr > 0.8, s = slab ? 4 + rand() * 4 : peb ? 3 + rand() * 2 : 3 + rand() * 3;
         if (nearIsland(x, z) || nearTree(x, z, s * 0.9 + 2)) continue;
         const n = new THREE.Vector3(-sl.gx, 1, -sl.gz).normalize().lerp(new THREE.Vector3(0, 1, 0), 0.35).normalize();
-        out[slab ? 'rock-slab' : 'rock-boulder'].push({ x, y: y - s * 0.3, z, s, sy: slab ? 1.2 : 1, n, yaw: Math.atan2(sl.gx, sl.gz) + (rand() - 0.5) * 0.8, tone: 0.7 + rand() * 0.15 });
+        out[slab ? 'rock-slab' : peb ? 'rock-pebbles' : 'rock-boulder'].push({ x, y: y - s * 0.3, z, s, sy: slab ? 1.2 : 1, n, yaw: Math.atan2(sl.gx, sl.gz) + (rand() - 0.5) * 0.8, tone: 0.7 + rand() * 0.15 });
         placed++;
       }
       return out;
@@ -4759,7 +4765,8 @@
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uNight: { value: 0 },
         uHorizon: { value: new THREE.Color(1, 1, 1) },          // [背景] 遠方海面反射的天色（地平線色）
-        uBgNew: { value: MODEL_OFF ? 0 : 1 }                    // [背景] 新版的海（?model=off 時為 0，維持原樣）
+        uBgNew: { value: MODEL_OFF ? 0 : 1 },                   // [背景] 新版的海（?model=off 時為 0，維持原樣）
+        uSand: { value: lin(0x9fe6dc) }                         // [背景・加強] 貼岸淺水的沙色
       };
       mat.userData.uniforms = uniforms;
       mat.onBeforeCompile = (shader) => {
@@ -4800,6 +4807,7 @@
           'uniform float uNight;',
           'uniform vec3 uHorizon;',
           'uniform float uBgNew;',
+          'uniform vec3 uSand;',
           'float oHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
           'float oNoise(vec2 p) {',
           '  vec2 i = floor(p), f = fract(p);',
@@ -4818,6 +4826,9 @@
             'float wn = oNoise(vOceanPos.xz * 0.06 + vec2(uTime * 0.05, -uTime * 0.04));',
             'float shallowAmt = 1.0 - smoothstep(0.0, 0.8, sd + (wn - 0.5) * 0.08);',
             'diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uShallow, 0.65 - uNight * 0.35), shallowAmt * shallowAmt);',
+            // [背景・加強] 淺灘分三段：貼岸一圈偏沙色的淺水 → 淺青 → 藍
+            'float sandAmt = (1.0 - smoothstep(0.02, 0.17, sd + (wn - 0.5) * 0.05)) * uBgNew;',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, uSand, sandAmt * (0.5 - uNight * 0.3));',
             // [背景] 新版：淺灘外緣一圈稍深的藍（看得出海底落差）；越遠的海面越反射天色，和地平線融在一起
             'float drop = smoothstep(0.5, 0.72, sd) * (1.0 - smoothstep(0.78, 1.0, sd));',
             'diffuseColor.rgb *= 1.0 - drop * 0.14 * uBgNew;',
@@ -4827,6 +4838,10 @@
             'float band = sin(sd * 26.0 - uTime * 1.1 + wn * 4.0);',
             'float bands = smoothstep(0.86, 0.98, band) * (1.0 - smoothstep(0.03, 0.22, sd)) * (1.0 - smoothstep(300.0, 700.0, length(vViewPosition)));',
             'float edge = 1.0 - smoothstep(0.0, 0.035 + wn * 0.03, sd);',
+            // [背景・加強] 台座四周一圈圈往外推的淡白浪紋：範圍放大、用雜訊打斷，不會是整齊的同心圓
+            'float wn2 = oNoise(vOceanPos.xz * 0.11 - vec2(uTime * 0.03, uTime * 0.05));',
+            'float rings = smoothstep(0.82, 0.97, sin(sd * 20.0 - uTime * 0.8 + wn * 3.0)) * (1.0 - smoothstep(0.05, 0.42, sd)) * smoothstep(0.28, 0.55, wn2) * (1.0 - smoothstep(250.0, 650.0, length(vViewPosition)));',
+            'bands = max(bands, rings * uBgNew);',
             'float foam = clamp(max(edge, bands * 0.6), 0.0, 1.0) * (1.0 - uNight * 0.45);',
             'diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);'
           ].join('\n'))
@@ -4834,13 +4849,13 @@
             '#include <emissivemap_fragment>',
             'float s1 = oNoise(vOceanPos.xz * 0.45 + vec2(uTime * 0.6, uTime * 0.35));',
             'float s2 = oNoise(vOceanPos.xz * 0.62 - vec2(uTime * 0.45, -uTime * 0.5));',
-            'float sparkle = smoothstep(0.6, 0.82, s1 * s2) * smoothstep(0.05, 0.4, sd) * (1.0 - smoothstep(180.0, 520.0, length(vViewPosition)));',
+            'float sparkle = smoothstep(0.6 - 0.025 * uBgNew, 0.82, s1 * s2) * smoothstep(0.05, 0.4, sd) * (1.0 - smoothstep(180.0, 520.0, length(vViewPosition)));',
             'totalEmissiveRadiance += uSparkle * sparkle;',
             // [畫質] 波光：以雜訊擾動的水面法線反射日光，形成一條朝向太陽（或月亮）的閃爍光帶
             'vec3 oV = normalize(cameraPosition - vOceanPos);',
             'vec3 oN = normalize(vec3((s1 - 0.5) * 0.55, 1.0, (s2 - 0.5) * 0.55));',
             'float glit = pow(max(dot(reflect(-uSunDir, oN), oV), 0.0), 120.0);',
-            'totalEmissiveRadiance += uSparkle * glit * 2.4 * smoothstep(0.02, 0.2, sd);'
+            'totalEmissiveRadiance += uSparkle * glit * (2.4 + 1.3 * uBgNew) * smoothstep(0.02, 0.2, sd);'
           ].join('\n'));
       };
       return mat;
@@ -5001,7 +5016,7 @@
     //   不收起來的舊版物件：有文字或貼圖的看板、人物、會動的零件、標了 userData.keep 的物件（例如指路牌）
     // =============================================================
     const MODEL_OFF = new URLSearchParams(location.search).get('model') === 'off';
-    const MODEL_VER = '20261218';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
+    const MODEL_VER = '20261218b';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
     const MODEL_ISLANDS = { 0: 'island-0', 1: 'island-1', 2: 'island-2', 3: 'island-3', 4: 'island-4', 5: 'island-5', 6: 'island-6', 7: 'island-7',
       8: 'island-8', 9: 'island-9', 10: 'island-10', 11: 'island-11', 12: 'island-12', 13: 'island-13' };         // 有 Blender 模型的島：島 id → 檔名（不含 .glb）
     const MODEL_NIGHT_GAIN = 1.25;                   // 夜間發光的倍率（模型檔裡的發光色 × 這個倍率 × 夜色程度 0～1）
