@@ -485,6 +485,14 @@
     [aria-expanded="true"] > .flow-chev { transform: rotate(180deg); }
     .flow-chip[aria-pressed="true"] { color: #ffffff; border-color: var(--chip); box-shadow: 0 0 0 1px var(--chip), 0 6px 18px rgba(0, 0, 0, 0.25); }
 
+    /* [polish 第 3 輪] 第一次進站的導覽卡：原本整個畫面壓暗加模糊、卡片在正中央，剛好蓋住島群，訪客第一眼看不到 3D。
+       改成卡片在下方（工具列上面）、只有下半部漸層壓暗，島和名牌都看得到；仍然要按「下一步／略過」才能操作 */
+    #intro {
+      align-items: flex-end; padding-bottom: 92px;
+      background: linear-gradient(to top, rgba(2, 6, 23, 0.62), rgba(2, 6, 23, 0.2) 46%, rgba(2, 6, 23, 0) 78%);
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    @media (max-width: 767px) { #intro { padding-bottom: 80px; } }
     /* [新增] 職醫小叮嚀：醫師頭上的雲朵對話框 */
     .tip-cloud {
       position: absolute; left: 0; top: 0; z-index: 6;
@@ -600,6 +608,12 @@
       #drawerBody { padding: 16px; }
       /* 抽屜開著時，左上的「我該去哪裡？／服務路徑」先讓開，上方留給那座島 */
       body.drawer-open #flowBar { opacity: 0; pointer-events: none; }
+      /* [polish 第 2 輪] 「我該去哪裡？」和「服務路徑」原本上下各佔一列，改成排在同一列：上方介面少一列（約 34px），全島畫面多露出一些。
+         展開的路徑清單仍在下一列、靠左；路徑名稱太長時以刪節號收尾，不會把按鈕擠出畫面 */
+      #flowChips { display: grid; grid-template-columns: auto auto; justify-content: start; justify-items: start; align-items: center; gap: 6px; }
+      #flowChips > #flowList { grid-column: 1 / -1; }
+      #flowToggle { min-width: 0; max-width: calc(100vw - 158px); }
+      #flowToggleText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     }
     /* [手機] 直式全島畫面放不下的地區島：名牌貼在畫面左右邊緣，加箭頭指出方向，點了一樣飛過去 */
     .pin-edge-l > .region-pin { transform: translate(0, -50%); }
@@ -3310,8 +3324,8 @@
         oceanColor: 0x2c86ad, night: 0.12 },
       { id: 1, name: '澄澈正午', timeSpan: '11:00 - 16:59', icon: 'sun',
         skyTop: 0x4f9de6, horizon: 0xcfe6f3, fogDensity: 0.00032,
-        sunColor: 0xfff2de, sunIntensity: 1.85, sunPos: [70, 220, 90],
-        hemiSky: 0xe3eef6, hemiGround: 0x6a604f, hemiIntensity: 0.5, ambientIntensity: 0.05,
+        sunColor: 0xfff0d8, sunIntensity: 2.15, sunPos: [180, 190, 72],                    // [畫質・polish 第 2 輪] 太陽原本幾乎在頭頂（[70, 220, 90]），影子縮在腳下、每一面都一樣亮；放低到約 45 度並偏向右側，影子才看得出形狀
+        hemiSky: 0xc8def6, hemiGround: 0x86775f, hemiIntensity: 0.4, ambientIntensity: 0.04,     //   補光：天空偏藍、地面反光偏暖、整體略降（原本 0xe3eef6／0x6a604f／0.5／0.05），背光面才會比受光面暗
         oceanColor: 0x1679a8, night: 0 },
       { id: 2, name: '暮色微醺', timeSpan: '17:00 - 19:59', icon: 'sunset',
         skyTop: 0x4a4e8e, horizon: 0xf2a27e, fogDensity: 0.0006,
@@ -3636,13 +3650,22 @@
     }
 
     // 以天空產生環境反射貼圖：海面、玻璃帷幕會映出天色
+    let envGround = null;
     function refreshEnvMap() {
       if (!renderer || !skyMat) return;
       if (!pmrem) {
         pmrem = new THREE.PMREMGenerator(renderer);
         envScene = new THREE.Scene();
         envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat));
+        // [畫質・polish 第 2 輪] 環境光原本整顆球都是天空的顏色，連朝下、朝側面的面也被照得一樣亮，造景看起來是平的。
+        //   下半球改放地面反光的顏色：朝上的面照到天空、側面只照到一半、朝下的面最暗，物件才有立體感。
+        //   夜晚維持原樣（顏色漸變回地平線的天色），不讓晚上變得更暗
+        envGround = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, fog: false }));
+        envScene.add(envGround);
       }
+      if (envState) envGround.material.color.copy(envState.hemiGround).lerp(envState.horizon, envState.night);
+      envGround.visible = !!envState;
       skyMat.uniforms.uDisc.value = 0;                 // 環境反射只取天空漸層與散射，不含太陽圓盤與星點
       const rt = pmrem.fromScene(envScene, 0.04);
       skyMat.uniforms.uDisc.value = 1;
@@ -3988,25 +4011,72 @@
       const nOuter = 22, nDense = R - radii.length - nOuter;
       for (let i = 0; i < nDense; i++) radii.push(300 + 800 * i / (nDense - 1));
       for (let i = 1; i <= nOuter; i++) radii.push(1100 * Math.pow(2700 / 1100, i / nOuter));
-      const pos = new Float32Array(radii.length * A * 3);
+      // [效能] 最外圍（離中心 1100 以上）在霧裡、離鏡頭很遠：前 6 圈每圈頂點減半，再往外減為四分之一
+      const nUni = radii.length - nOuter;                       // 前 nUni 圈每圈都是 A 個頂點（海岸與山都在這裡面）
+      const counts = radii.map((r, j) => j < nUni ? A : (j < nUni + 6 ? A / 2 : A / 4));
+      const starts = []; let total = 0;
+      counts.forEach(c => { starts.push(total); total += c; });
+      const pos = new Float32Array(total * 3);
+      const offs = radii.map((r, j) => (j % 2) * 0.5);          // 隔圈錯開半格，三角形比較勻稱
       radii.forEach((r, j) => {
-        for (let a = 0; a < A; a++) {
-          const t = (a + (j % 2) * 0.5) / A * Math.PI * 2, k = (j * A + a) * 3;   // 隔圈錯開半格，三角形比較勻稱
+        for (let a = 0; a < counts[j]; a++) {
+          const t = (a + offs[j]) / counts[j] * Math.PI * 2, k = (starts[j] + a) * 3;
           pos[k] = Math.cos(t) * r; pos[k + 2] = Math.sin(t) * r;
         }
       });
-      const idx = new Uint32Array((radii.length - 1) * A * 6);
-      let o = 0;
-      for (let j = 0; j < radii.length - 1; j++) for (let a = 0; a < A; a++) {
-        const v00 = j * A + a, v01 = j * A + (a + 1) % A, v10 = (j + 1) * A + a, v11 = (j + 1) * A + (a + 1) % A;
-        idx[o++] = v00; idx[o++] = v01; idx[o++] = v10;
-        idx[o++] = v01; idx[o++] = v11; idx[o++] = v10;
+      const idx = [];
+      for (let j = 0; j < radii.length - 1; j++) {
+        const n0 = counts[j], n1 = counts[j + 1], s0 = starts[j], s1 = starts[j + 1];
+        if (n0 === n1) {
+          for (let a = 0; a < n0; a++) {
+            const v00 = s0 + a, v01 = s0 + (a + 1) % n0, v10 = s1 + a, v11 = s1 + (a + 1) % n0;
+            idx.push(v00, v01, v10, v01, v11, v10);
+          }
+        } else {
+          // 兩圈頂點數不同：依角度一步一步往前縫，哪一圈的下一個頂點角度比較小就先走哪一圈
+          let i = 0, k = 0;
+          while (i < n0 || k < n1) {
+            const a0 = (i + 1 + offs[j]) / n0, a1 = (k + 1 + offs[j + 1]) / n1;
+            if (i < n0 && (k >= n1 || a0 <= a1)) { idx.push(s0 + i % n0, s0 + (i + 1) % n0, s1 + k % n1); i++; }
+            else { idx.push(s0 + i % n0, s1 + (k + 1) % n1, s1 + k % n1); k++; }
+          }
+        }
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
-      geo.userData.rings = { R: radii.length, A };
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      geo.userData.rings = { R: nUni, A };
       return geo;
+    }
+
+    // [效能] 深海床（高度固定 -28 的平面）原本切成上萬個小三角形，改成一片大圓盤：
+    //   高度、顏色都和原本相同，所以透過海水看到的樣子不變
+    function flattenSeabed(geo) {
+      const P = geo.attributes.position, C = geo.attributes.color, N = geo.attributes.normal, src = geo.index.array;
+      const deep = (i) => P.getY(i) < -27.9;
+      const keep = []; let rMax = 0, ref = -1;
+      for (let t = 0; t < src.length; t += 3) {
+        const a = src[t], b = src[t + 1], c = src[t + 2];
+        if (deep(a) && deep(b) && deep(c)) {
+          if (ref < 0) ref = a;
+          [a, b, c].forEach(i => { rMax = Math.max(rMax, Math.hypot(P.getX(i), P.getZ(i))); });
+        } else keep.push(a, b, c);
+      }
+      if (ref < 0) return;
+      const SEG = 32, RAD = rMax / Math.cos(Math.PI / SEG) + 4, n0 = P.count, n = n0 + SEG + 1;
+      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      pos.set(P.array); col.set(C.array); nor.set(N.array);
+      for (let s = 0; s <= SEG; s++) {
+        const i = n0 + s, a = s / SEG * Math.PI * 2, r = s === SEG ? 0 : RAD;     // 最後一個是圓心
+        pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = -28; pos[i * 3 + 2] = Math.sin(a) * r;
+        col[i * 3] = C.getX(ref); col[i * 3 + 1] = C.getY(ref); col[i * 3 + 2] = C.getZ(ref);
+        nor[i * 3 + 1] = 1;
+      }
+      for (let s = 0; s < SEG; s++) keep.push(n0 + SEG, n0 + (s + 1) % SEG, n0 + s);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1));
     }
 
     // 岸邊：高度公式在水線附近是一個台階（-9 直接跳到 4），網格變細以後會變成一排鋸齒；
@@ -4240,7 +4310,7 @@
       if (!MODEL_OFF) smoothShore(terrainGeo);
       terrainGeo.computeVertexNormals();
       terrainGeo.computeBoundingSphere();
-      if (!MODEL_OFF) paintTerrain(terrainGeo);
+      if (!MODEL_OFF) { paintTerrain(terrainGeo); flattenSeabed(terrainGeo); }
 
       const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true
@@ -4295,7 +4365,11 @@
       if (vegModel) {
         const g = (n) => bakeModelGeo(vegModel, n);
         const t = g('tree-trunk'), lo = g('tree-low'), hi = g('tree-high'), far = g('tree-far'), bu = g('bush');
-        if (t && lo && hi && far && bu) Object.assign(VEG, { trunkGeo: t, lowGeo: lo, highGeo: hi, farGeo: far, bushGeo: bu });
+        if (t && lo && hi && far && bu) {
+          // [效能] 遠山的樹幹大半藏在樹冠裡、離鏡頭又遠：改用 5 邊、不封頂底的圓柱（每棵 28 → 10 個三角形）
+          const farTrunk = new THREE.CylinderGeometry(0.45, 0.7, 4, 5, 1, true); farTrunk.translate(0, 2, 0);
+          Object.assign(VEG, { trunkGeo: t, lowGeo: lo, highGeo: hi, farGeo: far, bushGeo: bu, farTrunkGeo: farTrunk });
+        }
       }
       addWindSway(VEG.leafMat, 0.034);   // [畫質] 樹冠與灌木隨風輕輕搖曳
       VEG.leafMat.userData.linear = true;  // 顏色由實例色提供
@@ -4613,13 +4687,34 @@
       const small = viewW() < 768;
       const blocked = tourActive || isIntroOpen() || ALL_MODALS.some(m => !m.classList.contains('hidden'))
         || (small && (activeFlow || selectedAgent || isDrawerOpen() || !document.getElementById('regionHudCard').classList.contains('hidden')));   // 手機畫面小，有說明打開時不再疊上泡泡
-      const maxDist = viewW() < 768 ? 420 : 640;       // 鏡頭離得太遠時不顯示，避免全景時泡泡蓋住島
-      agents.list.forEach(a => {
-        if (a.type !== 'doctor') return;
+      const ovc = overviewCameraPos(), ovt = overviewTargetPos();
+      const ovDist = Math.hypot(ovc.x - ovt.x, ovc.y - ovt.y, ovc.z - ovt.z);
+      // 鏡頭離得太遠時不顯示，避免全景時泡泡蓋住島。[polish 第 2 輪] 桌機的全景距離約 580，原本固定的 640 在全景時還是會顯示；
+      //   改成不超過全景距離的 0.82 倍：從全景稍微拉近才出現
+      const maxDist = Math.min(viewW() < 768 ? 420 : 640, ovDist * 0.82);
+      // [polish 第 3 輪] 兩位醫師站得近時兩個泡泡會疊在一起：由近到遠處理，和已經放好的泡泡重疊就不顯示（等它說完）
+      const placed = [];
+      const chips = small ? null : document.getElementById('flowChips').getBoundingClientRect();   // 桌機左上的「我該去哪裡？／服務路徑」
+      agents.list.filter(a => a.type === 'doctor' && a.pin)
+        .sort((a, b) => camera.position.distanceToSquared(a.pin.pos) - camera.position.distanceToSquared(b.pin.pos))
+        .forEach(a => {
         const st = tipEls.get(a.doc.id), pin = a.pin;
         if (!st) return;
         const mine = TIPS.filter(t => t.doctor === a.doc.id), pool = mine.length ? mine : TIPS;
-        const show = !!(a.talking && pin && pin.visible && !blocked && camera.position.distanceTo(pin.pos) < maxDist);
+        let show = !!(a.talking && pin && pin.visible && !blocked && camera.position.distanceTo(pin.pos) < maxDist);
+        let tipPos = null;
+        if (show) {
+          const bh = st.el.firstChild.offsetHeight || 80;
+          const above = pin.sy - (pin.h || 22) - 16;
+          const below = above - bh < 130;
+          const y = below ? pin.sy + 24 : above;
+          let bx = THREE.MathUtils.clamp(pin.sx, 128, Math.max(128, viewW() - 128));       // 泡泡最寬 240，左右不超出畫面
+          const top = below ? y : y - bh, bottom = below ? y + bh : y;
+          if (chips && chips.width && bottom > chips.top - 6 && top < chips.bottom + 6) bx = Math.max(bx, chips.right + 12 + 120);   // 高度和左上的按鈕重疊時往右讓開
+          const box = { l: bx - 124, r: bx + 124, t: top - 4, b: bottom + 4 };
+          if (placed.some(k => box.l < k.r && box.r > k.l && box.t < k.b && box.b > k.t)) show = false;
+          else { placed.push(box); tipPos = { below, y, bx }; }
+        }
         if (show && st.shownIdx !== a.tipIdx) {
           st.shownIdx = a.tipIdx;
           const tip = pool[((a.tipIdx % pool.length) + pool.length) % pool.length];
@@ -4629,12 +4724,8 @@
         }
         if (show) {
           // 上方空間不夠（會被標頭擋住）時，改放在名牌下方
-          const above = pin.sy - (pin.h || 22) - 16;
-          const below = above - (st.el.firstChild.offsetHeight || 80) < 130;
-          st.el.classList.toggle('below', below);
-          const y = below ? pin.sy + 24 : above;
-          const bx = THREE.MathUtils.clamp(pin.sx, 128, Math.max(128, viewW() - 128));       // 泡泡最寬 240，左右不超出畫面
-          st.el.style.transform = `translate3d(${bx.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          st.el.classList.toggle('below', tipPos.below);
+          st.el.style.transform = `translate3d(${tipPos.bx.toFixed(1)}px, ${tipPos.y.toFixed(1)}px, 0)`;
         }
         if (show !== st.on) { st.on = show; st.el.classList.toggle('show', show); }
       });
@@ -4644,8 +4735,27 @@
     // [畫質] 海面網格：座標以冪次分布，中央（島群）密、外圍疏
     const OCEAN_WAVE_AMP = 0.42;
     function makeOceanGeometry(seg) {
-      const n = seg + 1, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx = [];
-      const map = (k) => { const u = k / seg * 2 - 1; return Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 1900; };
+      // 正半軸的格線位置（負半軸對稱）：中央密、往外漸疏
+      const half = seg / 2, OUTER = 1900, axisP = [];
+      const mapK = (k) => Math.pow(k / half, 1.7) * OUTER;
+      if (MODEL_OFF) { for (let k = 0; k <= half; k++) axisP.push(mapK(k)); }
+      else {
+        // [效能] 島群與海岸所在的範圍（±700）維持原本的密度；更外圍離鏡頭遠、又在霧裡，
+        //   格子一格比一格大，用少數幾格鋪到邊界（桌機三角形約少一半，島群附近的浪看起來不變）
+        const INNER = 700, nOut = IS_COARSE_POINTER ? 8 : 12;
+        for (let k = 0; k <= half && mapK(k) <= INNER; k++) axisP.push(mapK(k));
+        const r0 = axisP[axisP.length - 1], d0 = r0 - axisP[axisP.length - 2];
+        const span = (q) => { let sum = 0, d = d0; for (let i = 0; i < nOut; i++) { d *= q; sum += d; } return sum; };
+        let lo = 1, hi = 3;
+        for (let it = 0; it < 40; it++) { const q = (lo + hi) / 2; if (span(q) < OUTER - r0) lo = q; else hi = q; }
+        let r = r0, d = d0;
+        for (let i = 0; i < nOut; i++) { d *= lo; r += d; axisP.push(r); }
+        axisP[axisP.length - 1] = OUTER;
+      }
+      const coords = axisP.slice(1).reverse().map(v => -v).concat(axisP);
+      const n = coords.length; seg = n - 1;
+      const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx = [];
+      const map = (k) => coords[k];
       for (let j = 0; j < n; j++) for (let i2 = 0; i2 < n; i2++) {
         const o = j * n + i2, x = map(i2), z = map(j);
         pos[o * 3] = x; pos[o * 3 + 1] = 0; pos[o * 3 + 2] = z;
@@ -5016,7 +5126,7 @@
     //   不收起來的舊版物件：有文字或貼圖的看板、人物、會動的零件、標了 userData.keep 的物件（例如指路牌）
     // =============================================================
     const MODEL_OFF = new URLSearchParams(location.search).get('model') === 'off';
-    const MODEL_VER = '20261220b';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
+    const MODEL_VER = '20261220p5b';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
     const MODEL_ISLANDS = { 0: 'island-0', 1: 'island-1', 2: 'island-2', 3: 'island-3', 4: 'island-4', 5: 'island-5', 6: 'island-6', 7: 'island-7',
       8: 'island-8', 9: 'island-9', 10: 'island-10', 11: 'island-11', 12: 'island-12', 13: 'island-13' };         // 有 Blender 模型的島：島 id → 檔名（不含 .glb）
     const MODEL_NIGHT_GAIN = 1.25;                   // 夜間發光的倍率（模型檔裡的發光色 × 這個倍率 × 夜色程度 0～1）
@@ -6464,6 +6574,61 @@
       mesh.instanceMatrix.needsUpdate = true;
     }
     function whiteColors(g) { if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; }
+    // [效能・polish 第 4 輪] 走動人物的遠距簡化版（LOD）：
+    //   鏡頭拉遠到看全島時，一個人在畫面上只有十幾個像素高，卻和近看時一樣用 1,000～2,000 個三角形（桌機全景 46 人共約 11 萬）。
+    //   做法：把零件的頂點歸到 0.42 大小的格子裡、同一格的頂點合成一點，壓扁的三角形丟掉（頭 344 → 約 76、鮑伯頭 1392 → 約 134）。
+    //   顏色沿用原本每個面的顏色。只在鏡頭離目標超過 300 時換上，拉近到 260 以內換回原本的模型；`?model=off` 不受影響
+    const PEOPLE_LOD_CELL = 0.42, PEOPLE_LOD_FAR = 300, PEOPLE_LOD_NEAR = 260;
+    const _peopleLodCache = new Map();
+    let peopleLodFar = false;
+    function peopleLodGeo(geo) {
+      if (_peopleLodCache.has(geo)) return _peopleLodCache.get(geo);
+      let out = null;
+      const Pa = geo.attributes.position, Ca = geo.attributes.color;
+      if (Pa && Ca && !geo.index && Pa.count >= 120) {
+        const P = Pa.array, C = Ca.array, n = Pa.count, cell = PEOPLE_LOD_CELL, key = new Array(n), sum = new Map();
+        for (let i = 0; i < n; i++) {
+          const k = Math.floor(P[i * 3] / cell) + ',' + Math.floor(P[i * 3 + 1] / cell) + ',' + Math.floor(P[i * 3 + 2] / cell);
+          key[i] = k;
+          let q = sum.get(k); if (!q) { q = [0, 0, 0, 0]; sum.set(k, q); }
+          q[0] += P[i * 3]; q[1] += P[i * 3 + 1]; q[2] += P[i * 3 + 2]; q[3]++;
+        }
+        const pos = [], nor = [], col = [], seen = new Set();
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3(), on = new THREE.Vector3();
+        const rep = (v, k) => { const q = sum.get(k); v.set(q[0] / q[3], q[1] / q[3], q[2] / q[3]); };
+        for (let t = 0; t + 2 < n; t += 3) {
+          const k0 = key[t], k1 = key[t + 1], k2 = key[t + 2];
+          if (k0 === k1 || k1 === k2 || k0 === k2) continue;                      // 三個頂點有兩個落在同一格：這個面被壓扁了
+          const id = [k0, k1, k2].sort().join('|');
+          if (seen.has(id)) continue;                                              // 合併後重複的面只留一個
+          a.fromArray(P, t * 3); b.fromArray(P, t * 3 + 3); c.fromArray(P, t * 3 + 6);
+          on.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+          rep(a, k0); rep(b, k1); rep(c, k2);
+          fn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+          if (fn.lengthSq() < 1e-10 || fn.dot(on) <= 0) continue;                  // 翻面或退化的不要
+          fn.normalize(); seen.add(id);
+          pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          for (let j = 0; j < 3; j++) { nor.push(fn.x, fn.y, fn.z); col.push(C[(t + j) * 3], C[(t + j) * 3 + 1], C[(t + j) * 3 + 2]); }
+        }
+        if (pos.length >= 36 && pos.length < P.length * 0.8) {                     // 至少 4 個面、而且真的有省到才用
+          out = new THREE.BufferGeometry();
+          out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+          out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+          out.computeBoundingSphere();
+        }
+      }
+      _peopleLodCache.set(geo, out);
+      return out;
+    }
+    function updatePeopleLod(camDist) {
+      if (!PEOPLE || !agents) return;
+      const far = peopleLodFar ? camDist > PEOPLE_LOD_NEAR : camDist > PEOPLE_LOD_FAR;
+      if (far === peopleLodFar) return;
+      peopleLodFar = far;
+      Object.values(agents.meshes).forEach(m => { const u = m.userData; if (u.geoLo) m.geometry = far ? u.geoLo : u.geoHi; });
+      dirty = true;
+    }
     function applyPeopleToAgents() {
       const P = PEOPLE, M = agents.meshes, empty = whiteColors(emptyGeo());
       const map = { body: P.body, head: IS_COARSE_POINTER ? P.headLo : P.head, armL: P.arm, armR: P.arm, handL: P.hand, handR: P.hand, legL: P.leg, legR: P.leg,
@@ -6472,7 +6637,9 @@
       const white = new THREE.Color(1, 1, 1);
       Object.entries(map).forEach(([part, geo]) => {
         const m = M[part]; if (!m) return;
-        m.geometry = geo;
+        const lo = peopleLodGeo(geo);
+        m.userData.geoHi = geo; m.userData.geoLo = lo;
+        m.geometry = (lo && peopleLodFar) ? lo : geo;
         if (AGENT_FIXED.includes(part)) { for (let i = 0; i < agents.list.length; i++) m.setColorAt(i, white); m.instanceColor.needsUpdate = true; }
       });
     }
@@ -6508,6 +6675,7 @@
       if (!agents) return;
       const T = _ped, camDist = camera && controls ? camera.position.distanceTo(controls.target) : 100;
       const farK = 1 + 0.5 * THREE.MathUtils.smoothstep(camDist, 220, 480);    // 鏡頭拉遠時人物放大（全島畫面約 1.5 倍），才看得出島上有人在活動；拉近恢復原尺寸
+      updatePeopleLod(camDist);
       agents.list.forEach((a, n) => {
         let moving = false;
         if (a.situation) updateResidentActs(a, dt);
@@ -9021,7 +9189,7 @@
               <span class="w-2.5 h-2.5 rounded-full ${isCenter ? 'bg-medblue-400' : 'bg-brand-400'} pin-beacon"></span>
               ${svgIcon(mod.icon)}
               <span class="pin-short">${mod.short || mod.name}</span><span>${mod.name}</span>
-            </div>`, `${mod.name}：查看服務詳情`,
+            </div>`, `${mod.name}${mod.short && !mod.name.includes(mod.short) ? `（${mod.short}）` : ''}：查看服務詳情`,   // [polish 第 3 輪] 手機全島畫面只顯示簡稱，朗讀名稱要包含看得到的字
             () => { sound.playClick(); selectModule(mod); }, worldPos, { module: mod });
         }
       });
@@ -11697,7 +11865,7 @@
           setTimeout(() => {
             if (introPending && !deepLinked) { if (!tourActive) showIntro(0); }   // 從直達連結進來的人，不先跳出導覽擋住內容
             else showToast('職場健康，職醫把關｜歡迎瀏覽臺北醫院職業醫學科');
-          }, 2200);
+          }, introPending && !deepLinked ? 3100 : 2200);      // [polish 第 3 輪] 導覽卡等進場運鏡（2.6 秒）和名牌浮現結束再出現
         }, Math.max(0, 900 - (performance.now() - t0)));
       }));
       // 季節主題的檔案要先載入（最多等 4 秒），場景建好時才能一起加上裝飾；沒有主題時直接開始
