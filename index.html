@@ -5016,7 +5016,7 @@
     //   不收起來的舊版物件：有文字或貼圖的看板、人物、會動的零件、標了 userData.keep 的物件（例如指路牌）
     // =============================================================
     const MODEL_OFF = new URLSearchParams(location.search).get('model') === 'off';
-    const MODEL_VER = '20261218c';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
+    const MODEL_VER = '20261220b';                   // 換了模型檔要改這個日期，避免瀏覽器用到舊的快取（預覽時可在網址加 &mv=任意字 強制重新下載）
     const MODEL_ISLANDS = { 0: 'island-0', 1: 'island-1', 2: 'island-2', 3: 'island-3', 4: 'island-4', 5: 'island-5', 6: 'island-6', 7: 'island-7',
       8: 'island-8', 9: 'island-9', 10: 'island-10', 11: 'island-11', 12: 'island-12', 13: 'island-13' };         // 有 Blender 模型的島：島 id → 檔名（不含 .glb）
     const MODEL_NIGHT_GAIN = 1.25;                   // 夜間發光的倍率（模型檔裡的發光色 × 這個倍率 × 夜色程度 0～1）
@@ -5109,7 +5109,12 @@
       if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
       const p = loadModelFile('people').then(g => {
         if (!g) return;
-        try { const P = {}; PEOPLE_PARTS.forEach(k => { P[k] = peopleGeo(g, 'P_' + k); }); PEOPLE = P; }
+        try {
+          const P = {}; PEOPLE_PARTS.forEach(k => { P[k] = peopleGeo(g, 'P_' + k); });
+          // 髮型與帽子：模型裡有 H_<零件名> 的就用模型（座標相對於人物腳底，和 HEAD_SHAPES 相同），沒有的照舊用程式畫的
+          P.hair = {}; Object.keys(HEAD_SHAPES).forEach(k => { if (propParts(g, 'H_' + k)) P.hair[k] = peopleGeo(g, 'H_' + k); });
+          PEOPLE = P;
+        }
         catch (e) { console.warn('人物模型有問題，維持程式畫的版本', e); return; }
         if (agents) applyPeopleToAgents();
         figureList.forEach(applyPeopleToFigure);
@@ -5231,6 +5236,67 @@
           getShared().sideMat.visible = false;
           markShadowDirty(); dirty = true;
         } catch (e) { console.warn('島嶼台座模型處理失敗，維持程式畫的版本', e); }
+      });
+    }
+
+    // [模型] 會動的零件（movers.glb，見 blender/movers.py）：形狀換成模型，位置與動畫照舊由程式控制
+    //   每一筆：obj＝模型掛在它底下（模型的原點就是 obj 的原點，所以移動、轉動、人物手上的位置都不變）；
+    //   hide＝模型載好後收起來的程式畫網格（obj 自己是網格時只把材質設成不畫，掛在它底下的模型照樣看得到）
+    const MOVERS = [];
+    function addMover(obj, name, hide) { if (!MODEL_OFF) MOVERS.push({ obj, name, hide: hide || [obj] }); }
+    function loadMoverModels() {
+      if (MODEL_OFF || !MOVERS.length || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('movers').then(g => {
+        if (!g) return;
+        try {
+          const made = {};
+          MOVERS.forEach(({ obj, name, hide }) => {
+            let grp;
+            if (made[name]) grp = made[name].clone();                       // 同一種零件共用幾何與材質
+            else { const pp = propParts(g, name); if (!pp || !pp.length) throw new Error('模型裡沒有 ' + name); grp = made[name] = mergeModelParts(pp); }
+            grp.children.forEach(mm => { mm.raycast = () => {}; });
+            hide.forEach(h => { if (h === obj && h.isMesh) h.material.visible = false; else h.visible = false; });
+            obj.add(grp);
+          });
+          markShadowDirty(); dirty = true;
+        } catch (e) { console.warn('會動零件的模型處理失敗，維持程式畫的版本', e); }
+      });
+    }
+
+    // [模型] 島面與步道（ground.glb，見 blender/ground.py）：每座島一個 ground-<id>（原點＝島中心、y 為絕對高度），全部合成一個網格
+    //   錯縫石板、步道內緣的強調色鑲邊、步道磚（高度和原本相同：島面 topY、步道 topY＋0.03）；新莊的球場草地與紅土、三重斜坡的彩色鋪面也在裡面
+    //   載好後收起程式畫的鋪面貼圖（六角柱頂面的材質設成不畫，射線仍點得到）、步道與球場的貼圖；三重斜坡的園名大字照舊由程式畫（換成只有字的貼圖）
+    let GROUND_FIELD = null, GROUND_SLOPE = null;
+    function loadGroundModel() {
+      if (MODEL_OFF || !window.THREE || !THREE.GLTFLoader) return;
+      loadModelFile('ground').then(g => {
+        if (!g) return;
+        try {
+          const parts = [];
+          ISLAND_MODULES.forEach(m => {
+            const pp = propParts(g, 'ground-' + m.id);
+            if (!pp) throw new Error('模型裡沒有 ground-' + m.id);
+            const pm = new THREE.Matrix4().makeTranslation(m.gridPos.x, 0, m.gridPos.z);
+            pp.forEach(r => {
+              // 和台座一樣：檔案裡沒有法線，逐點讀出後每個面各自算法線
+              const P = r.geo.attributes.position, I = r.geo.index, n = I ? I.count : P.count, arr = new Float32Array(n * 3);
+              for (let i = 0; i < n; i++) { const k = I ? I.getX(i) : i; arr[i * 3] = P.getX(k); arr[i * 3 + 1] = P.getY(k); arr[i * 3 + 2] = P.getZ(k); }
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+              geo.computeVertexNormals();
+              parts.push({ geo, mat: r.mat, m: pm.clone().multiply(r.m) });
+            });
+          });
+          const group = mergeModelParts(parts);
+          parts.forEach(p => p.geo.dispose());
+          group.children.forEach(mm => { mm.raycast = () => {}; mm.castShadow = false; });
+          scene.add(group);
+          getShared().topMats.forEach(mt => { mt.visible = false; });
+          if (WALK_MAT) WALK_MAT.visible = false;
+          if (GROUND_FIELD) GROUND_FIELD.visible = false;
+          if (GROUND_SLOPE) GROUND_SLOPE();
+          markShadowDirty(); dirty = true;
+        } catch (e) { console.warn('島面模型處理失敗，維持程式畫的版本', e); }
       });
     }
 
@@ -5903,6 +5969,8 @@
       ]
     };
     const HEAD_OFFSETS = Object.fromEntries(Object.keys(HEAD_SHAPES).map(p => [p, [0, 0, 0]]));   // 形狀本身已含位置
+    // 人物模型裡有這個零件就用模型（people.glb 的 H_<零件名>），否則用上面程式畫的形狀
+    const headShape = (p) => (PEOPLE && PEOPLE.hair && PEOPLE.hair[p]) ? [[PEOPLE.hair[p], null]] : HEAD_SHAPES[p]();
     // 同一個顏色調亮或調暗（安全帽的稜與帽簷、平頭的髮色）
     const shadeHex = (hex, k) => { const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, THREE.MathUtils.clamp(hsl.l + k, 0, 1)); return '#' + c.getHexString(); };
     const headPartColor = (part, capColor) => (part === 'ncap' || part === 'bandage') ? '#ffffff' : part === 'scrunchie' ? '#e11d48'
@@ -6059,6 +6127,7 @@
       const col = new THREE.Color(), meshes = {};
       Object.entries(geos).forEach(([part, geo]) => {
         const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+        if (!AGENT_ALWAYS.includes(part)) compactInstanced(mesh, list.length);           // 配件只畫有用到的人
         list.forEach((a, n) => mesh.setColorAt(n, col.set(HEAD_SHAPES[part] ? headPartColor(part, a.cap) : RESIDENT_PROPS[part] ? RESIDENT_PROPS[part].color : part === 'glasses' ? '#1f2937' : part === 'box' ? (a.type === 'onsite' ? '#38bdf8' : '#ffffff') : part === 'band' ? '#fde047' : part === 'pack' ? '#64748b' : personPartColor(part, a.shirt, a.pants, a.cap)).convertSRGBToLinear()));
         mesh.instanceColor.needsUpdate = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.raycast = () => {};
@@ -6362,16 +6431,49 @@
     // [人物] 換上 Blender 做的零件：居民的每種零件換形狀；固定顏色的零件（頭、反光條、白袍、配件）不再另外上色
     const AGENT_FIXED = ['head', 'band', 'coat', 'brace', 'cane', 'cup'];
     function emptyGeo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([], 3)); return g; }
+    // [人物] 走動居民的配件只畫有用到的人：髮型、帽子、白袍、背包、資料箱、拐杖等，原本每一種都替全部居民各畫一份（沒用到的縮成 0），
+    //   改成每幀把有顯示的人排在前面、只畫那幾份（三角形約少 20 萬）。對外照舊用「第幾位居民」存取（setMatrixAt／getMatrixAt／setColorAt），
+    //   所以換裝、島主、聖誕帽（讀醫師旁分頭的位置）等既有程式都不用改
+    const AGENT_ALWAYS = ['body', 'head', 'legL', 'legR', 'eyeL', 'eyeR', 'armL', 'armR', 'handL', 'handR'];
+    function compactInstanced(mesh, N) {
+      const u = { N, mat: new Float32Array(N * 16), col: new Float32Array(N * 3).fill(1), vis: new Uint8Array(N), slot: new Int32Array(N).fill(-1), dirty: true };
+      mesh.userData.cmp = u;
+      if (!mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);
+      mesh.setMatrixAt = (n, m) => {
+        const e = m.elements; u.mat.set(e, n * 16);
+        u.vis[n] = (Math.abs(e[0]) + Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[5]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) + Math.abs(e[10])) > 1e-9 ? 1 : 0;   // 縮成 0＝這個人沒有這件
+      };
+      mesh.getMatrixAt = (n, m) => m.fromArray(u.mat, n * 16);
+      mesh.setColorAt = (n, c) => { c.toArray(u.col, n * 3); u.dirty = true; };
+      mesh.count = 0;
+    }
+    function flushCompact(mesh) {
+      const u = mesh.userData.cmp, A = mesh.instanceMatrix.array, C = mesh.instanceColor.array;
+      let k = 0, changed = u.dirty;
+      for (let n = 0; n < u.N; n++) {
+        if (!u.vis[n]) continue;
+        A.set(u.mat.subarray(n * 16, n * 16 + 16), k * 16);
+        if (u.slot[k] !== n) { u.slot[k] = n; changed = true; }
+        k++;
+      }
+      if (k !== mesh.count) { mesh.count = k; changed = true; }
+      if (changed) {
+        for (let j = 0; j < k; j++) { const n = u.slot[j]; C[j * 3] = u.col[n * 3]; C[j * 3 + 1] = u.col[n * 3 + 1]; C[j * 3 + 2] = u.col[n * 3 + 2]; }
+        mesh.instanceColor.needsUpdate = true; u.dirty = false;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     function whiteColors(g) { if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; }
     function applyPeopleToAgents() {
       const P = PEOPLE, M = agents.meshes, empty = whiteColors(emptyGeo());
       const map = { body: P.body, head: IS_COARSE_POINTER ? P.headLo : P.head, armL: P.arm, armR: P.arm, handL: P.hand, handR: P.hand, legL: P.leg, legR: P.leg,
         band: P.vest, pack: P.pack, coat: P.coat, scrub: P.scrub, brace: P.brace, cane: P.cane, cup: P.cup, eyeL: empty, eyeR: empty };   // 眼睛已經畫在頭上
+      Object.keys(P.hair || {}).forEach(p => { map[p] = P.hair[p]; });                // 髮型與帽子（模型裡有的才換）
       const white = new THREE.Color(1, 1, 1);
       Object.entries(map).forEach(([part, geo]) => {
         const m = M[part]; if (!m) return;
         m.geometry = geo;
-        if (AGENT_FIXED.includes(part)) { for (let i = 0; i < m.count; i++) m.setColorAt(i, white); m.instanceColor.needsUpdate = true; }
+        if (AGENT_FIXED.includes(part)) { for (let i = 0; i < agents.list.length; i++) m.setColorAt(i, white); m.instanceColor.needsUpdate = true; }
       });
     }
     const AGENT_PARTS = Object.assign({ body: [0, 2.35, 0], head: [0, 3.95, 0], legL: [-0.3, 1.35, 0], legR: [0.3, 1.35, 0], box: [0, 2.55, 1.0], band: [0, 2.5, 0], pack: [0, 2.55, -0.95], glasses: [0, 4.02, 0.82], coat: [0, 0, 0], scrub: [0, 0, 0] },
@@ -6476,7 +6578,7 @@
           agents.meshes[part].setMatrixAt(n, T.out.multiplyMatrices(T.base, T.local));
         });
       });
-      Object.values(agents.meshes).forEach(m => { m.instanceMatrix.needsUpdate = true; });
+      Object.values(agents.meshes).forEach(m => { if (m.userData.cmp) flushCompact(m); else m.instanceMatrix.needsUpdate = true; });
     }
 
     // =============================================================
@@ -6971,6 +7073,8 @@
       flushKit();
       loadIslandModels();
       loadTileModel();
+      loadGroundModel();
+      loadMoverModels();
       buildAgents();
 
 
@@ -7094,7 +7198,7 @@
           : [[new THREE.CylinderGeometry(0.7, 0.85, 2.1, 12), look.shirt, T(0, 2.35 - HIP, 0)], [new THREE.SphereGeometry(0.78, 14, 10), '#f3cfae', T(0, 3.95 - HIP, 0)]];
         if (look.band) parts.push(P ? [P.vest, '#ffffff', T(0, 2.5 - HIP, 0)] : [new THREE.CylinderGeometry(0.8, 0.86, 0.3, 12), '#fde047', T(0, 2.5 - HIP, 0)]);
         if (P && look.scrub) parts.push([P.scrub, look.shirt, T(0, -HIP, 0)]);           // 護理人員工作服的 V 領與口袋
-        (HEAD_PARTS[head] || []).forEach(p => { const o = HEAD_OFFSETS[p]; HEAD_SHAPES[p]().forEach(([g, m]) => parts.push([g, headPartColor(p, look.cap), m ? T(o[0], o[1] - HIP, o[2]).multiply(m) : T(o[0], o[1] - HIP, o[2])])); });
+        (HEAD_PARTS[head] || []).forEach(p => { const o = HEAD_OFFSETS[p]; headShape(p).forEach(([g, m]) => parts.push([g, headPartColor(p, look.cap), m ? T(o[0], o[1] - HIP, o[2]).multiply(m) : T(o[0], o[1] - HIP, o[2])])); });
         if (!P && !lite) [-0.27, 0.27].forEach(x => parts.push([new THREE.SphereGeometry(0.1, 8, 6), '#1f2937', T(x, 4.02 - HIP, 0.71)]));   // 模型的頭已經畫了五官
         return mergeColored(parts);
       });
@@ -7428,11 +7532,15 @@
           const K = makeBuildKit(bGroup, baseTop), gx = GUIDE_PROP.x, gz = GUIDE_PROP.z, marks = [];
           const woodM = new THREE.MeshStandardMaterial({ color: 0x8b6b4a, roughness: 0.85 }), plankM = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.8 });
           const navyM = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.7 });
-          K.mesh(rbox(1.2, 0.3, 1.2, 0.08), new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.9 }), gx, 0.15, gz);      // 底座
-          K.mesh(rbox(0.36, 8.0, 0.36, 0.05), woodM, gx, 4.0, gz);                                                                    // 木柱
-          K.mesh(rbox(0.58, 0.2, 0.58, 0.05), woodM, gx, 8.05, gz); K.mesh(new THREE.SphereGeometry(0.21, 12, 8), woodM, gx, 8.33, gz); // 柱頭
+          const postParts = [
+            K.mesh(rbox(1.2, 0.3, 1.2, 0.08), new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.9 }), gx, 0.15, gz),      // 底座
+            K.mesh(rbox(0.36, 8.0, 0.36, 0.05), woodM, gx, 4.0, gz),                                                                    // 木柱
+            K.mesh(rbox(0.58, 0.2, 0.58, 0.05), woodM, gx, 8.05, gz), K.mesh(new THREE.SphereGeometry(0.21, 12, 8), woodM, gx, 8.33, gz)]; // 柱頭
           const PZ = gz + 0.18 + 0.07;                    // 牌子的中心：貼在木柱正面（柱子半寬 0.18、牌子半厚 0.07）
-          K.mesh(rbox(4.6, 1.08, 0.14, 0.05), navyM, gx, 7.2, PZ);
+          postParts.push(K.mesh(rbox(4.6, 1.08, 0.14, 0.05), navyM, gx, 7.2, PZ));
+          // [模型] 底座、木柱、柱頭與最上面的藍色牌子換成 movers.glb 的模型（箭頭木牌、圓釘與字來自資料檔，照舊由程式畫）
+          const postAnchor = new THREE.Group(); postAnchor.position.set(gx, baseTop, gz); bGroup.add(postAnchor);
+          addMover(postAnchor, 'M_guidePost', postParts);
           marks.push(K.sign('我該去哪裡？', 4.2, 0.84, gx, 7.2, PZ + 0.1, '#1e3a5f', '#ffffff'));
           // 箭頭形的木牌（尖端朝外）
           const arrow = (dir) => { const sh = new THREE.Shape(); sh.moveTo(-0.34 * dir, -0.31); sh.lineTo(2.95 * dir, -0.31); sh.lineTo(3.42 * dir, 0); sh.lineTo(2.95 * dir, 0.31); sh.lineTo(-0.34 * dir, 0.31); sh.closePath();
@@ -7475,13 +7583,13 @@
         K.box(-3.6, FY + 1.75, -9.6, 10.4, 0.22, 1.6, 0x1f2937); [-8.2, -5.2, -2.2, 0.8].forEach(x => K.box(x, FY + 0.85, -9.6, 0.2, 1.7, 1.3, 0x64748b));
         K.mesh(rbox(2.6, 2.6, 2.4, 0.2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 }), 2.8, 1.3, -9.6);
         const beltBoxes = [0, 1, 2].map(k => K.mesh(new THREE.BoxGeometry(1.0, 0.8, 0.9), new THREE.MeshStandardMaterial({ color: 0xc8a46e, roughness: 0.8 }), -8 + k * 3.2, FY + 2.26, -9.6));
-        beltBoxes.forEach(b2 => { b2.userData.keep = true; });                          // [模型] 會動的零件換上模型後照樣保留
+        beltBoxes.forEach(b2 => { b2.userData.keep = true; addMover(b2, 'M_beltBox'); });   // [模型] 會動的零件換上模型後照樣保留（形狀換成 movers.glb 的紙箱）
         // 黃色標線與警示牌
         [[-4.5, -4.2, 18.4, 0.3], [-4.5, -13.9, 18.4, 0.3], [-13.7, -9.05, 0.3, 10], [4.7, -9.05, 0.3, 10]].forEach(([x, z, w, d]) => K.box(x, FY + 0.02, z, w, 0.04, d, 0xfacc15));
         K.box(-12.2, FY + 1.6, -3.4, 0.14, 3.2, 0.14, 0x64748b); K.sign('噪音作業區\n請戴耳塞', 3.4, 2.0, -12.2, FY + 3.4, -3.32, '#facc15', '#1f2937');
         // 醫護人員與職安人員共同巡視現場（本科不做作業環境監測，所以不放噪音計、熱危害量測器與測點旗）
         const walkerA = K.fig(L.medic, -8.2, -2.9, Math.PI), walkerB = K.fig(L.safety, -6.3, -2.9, Math.PI), operator = K.fig(L.worker, -5.6, -7.7, Math.PI);
-        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 })); clip.position.set(0.2, -1.55, 0.3); clip.rotation.x = 0.9; walkerB.armL.add(clip);
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 })); clip.position.set(0.2, -1.55, 0.3); clip.rotation.x = 0.9; walkerB.armL.add(clip); addMover(clip, 'M_clip');
         // 巡視路線：機台 → 輸送帶 → 堆置區 → 回到機台。look 是停下來時看的地方
         const tourPts = [{ x: -8.2, z: -2.9, look: [-10.6, -9.6] }, { x: 0.2, z: -2.9, look: [-3.6, -9.6] }, { x: 4.4, z: 3.0 }, { x: -2.4, z: 6.4, look: [LIFT_PROP.x, LIFT_PROP.z] }, { x: -2.4, z: 1.2 }];   // 第三站停在堆置區，看那位勞工搬紙箱
         const SPEED = 3.0, DWELL = 6.5, legsT = tourPts.map((p, k) => { const q = tourPts[(k + 1) % tourPts.length]; return Math.hypot(q.x - p.x, q.z - p.z) / SPEED; });
@@ -7496,7 +7604,7 @@
         const lifter = K.fig(L.worker2, LX, LZ, -Math.PI / 2);
         const carryBox = K.mesh(new THREE.BoxGeometry(1.5, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0xd2ad78, roughness: 0.8 }), LX - REACH, FY + 0.6, LZ);
         const handL = new THREE.Vector3(), handR = new THREE.Vector3();
-        markTool(lifter.g, 'lift'); markTool(carryBox, 'lift');
+        markTool(lifter.g, 'lift'); markTool(carryBox, 'lift'); addMover(carryBox, 'M_carryBox');
         toolHitBox(bGroup, 'lift', LX, baseTop + FY + 2.5, LZ, 6.4, 5.0, 4.6);
         [[-12.6, 10.4, 0x2563eb], [-10.9, 11.2, 0xf97316], [-12.2, 12.2, 0x2563eb]].forEach(([x, z, c]) => { K.mesh(new THREE.CylinderGeometry(0.7, 0.7, 2.0, 14), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }), x, FY + 1.0, z); K.box(x, FY + 1.2, z + 0.71, 0.6, 0.6, 0.02, 0xfacc15); });
         [[4.2, 8.4], [5.4, 9.2], [3.2, 9.8]].forEach(([x, z]) => { K.mesh(new THREE.ConeGeometry(0.4, 1.3, 10), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }), x, FY + 0.65, z); K.box(x, FY + 0.05, z, 0.9, 0.1, 0.9, 0xf97316); });
@@ -7556,10 +7664,10 @@
         const top = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.18, 2.0), topM); top.castShadow = true; lift.add(top);
         [-1.5, 1.5].forEach(x => { const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.6, 0.34), colM); c2.position.set(x, -0.89, 0); lift.add(c2); });
         [[-1.2, 0xf97316], [-0.2, 0x38bdf8], [0.9, 0x22c55e]].forEach(([x, c]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })); p.position.set(x, 0.32, -0.3); lift.add(p); });
-        lift.position.set(0, baseTop + FY + 2.5, tz);
+        lift.position.set(0, baseTop + FY + 2.5, tz); addMover(lift, 'M_liftTable', [...lift.children]);
         const opr = K.fig(L.worker, 0, tz + 1.9, Math.PI), asr = K.fig(L.medic, 4.4, tz + 1.4, -Math.PI * 0.72), boss = K.fig(L.staff, -4.4, tz + 1.6, Math.PI * 0.72);
         asr.armL.rotation.x = -1.0;
-        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 })); clip.position.set(0.2, -1.55, 0.3); clip.rotation.x = 0.9; asr.armL.add(clip);
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 })); clip.position.set(0.2, -1.55, 0.3); clip.rotation.x = 0.9; asr.armL.add(clip); addMover(clip, 'M_clip');
         // 量尺
         K.box(3.2, FY + 2.6, tz - 1.4, 0.16, 5.2, 0.16, 0xfacc15); for (let k = 1; k <= 9; k++) K.box(3.32, FY + k * 0.5, tz - 1.4, 0.3, 0.05, 0.05, 0x1f2937);
         // 荷重箱：三種重量
@@ -7718,11 +7826,11 @@
         // 3) 搬運訓練：把紙箱從地上搬到層架；治療師拿著板夾在旁邊記錄
         const lifter = add(STAGE_LOOKS.patient, shelfX, liftZ, Math.PI);
         const liftBox = K.mesh(new THREE.BoxGeometry(1.5, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0xc8a46e, roughness: 0.8 }), shelfX, FY + 1.83, liftZ - 1.17);   // 寬度等於兩手的距離
-        liftBox.userData.keep = true;
+        liftBox.userData.keep = true; addMover(liftBox, 'M_carryBox');
         const coach = add(STAGE_LOOKS.therapist, shelfX + 3.7, liftZ + 0.7, -Math.PI * 0.7);
         coach.armR.rotation.x = -1.0;
         const clip = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 }));
-        clip.position.set(-0.2, -1.55, 0.3); clip.rotation.x = 0.9; coach.armR.add(clip);
+        clip.position.set(-0.2, -1.55, 0.3); clip.rotation.x = 0.9; coach.armR.add(clip); addMover(clip, 'M_clip');
         // 4) 推車：職災勞工推著載貨的推車來回
         const pusher = add(STAGE_LOOKS.patient, 1.6, 3.6, Math.PI / 2);
         const cart = new THREE.Group();
@@ -7735,7 +7843,7 @@
         [-0.92, 0.92].forEach(z => { const up = new THREE.Mesh(new THREE.BoxGeometry(0.1, HANDLE_Y - 0.7, 0.1), cartM); up.position.set(-1.1, (HANDLE_Y + 0.7) / 2, z); cart.add(up); });
         [[-0.8, -0.6], [-0.8, 0.6], [0.8, -0.6], [0.8, 0.6]].forEach(([x, z]) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.15, 10), wheelM); w.rotation.x = Math.PI / 2; w.position.set(x, 0.25, z); cart.add(w); });
         cart.traverse(o => { if (o.isMesh) o.castShadow = true; });
-        cart.position.set(4.0, baseTop + FY, 3.6); bGroup.add(cart); cart.userData.keep = true;
+        cart.position.set(4.0, baseTop + FY, 3.6); bGroup.add(cart); cart.userData.keep = true; addMover(cart, 'M_cart', [...cart.children]);
 
         LANDMARK_ANIMS.push((t) => {
           // 平行桿：慢慢走到底再轉身走回來
@@ -7874,6 +7982,7 @@
         const roofG = new THREE.ConeGeometry(0.22, 0.16, 4); roofG.rotateY(Math.PI / 4); vm(roofG, 0xdc2626, 0.3, 0.34, 0.24);
         const puffs = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.5, depthWrite: false })); model.add(m); return m; });
         model.position.set(vx, baseTop + VT, vz); bGroup.add(model);
+        addMover(model, 'M_volcano', model.children.filter(m => m !== lava && !puffs.includes(m)));   // [模型] 火山口的熔岩與煙會動，照舊由程式畫
         markTool(model, 'cvd'); toolHitBox(bGroup, 'cvd', vx, baseTop + VT + 1.0, vz, 2.3, 2.2, 2.3);
         const nurse2 = K.seat(L.medic, -9.3, 0.6, Math.PI / 2), talkW = K.seat(L.worker2, -5.5, 0.6, -Math.PI / 2);   // 面對面坐著會談
         // 文件推車（健檢報告）與檔案櫃
@@ -7912,7 +8021,7 @@
         K.box(-10.2, FY + 1.5, 4.6, 4.0, 0.5, 1.6, 0xffffff); K.box(-10.2, FY + 0.65, 4.6, 3.6, 1.3, 1.2, 0xcbd5e1);
         const rom = K.fig(L.patient, -7.6, 2.0, 0.3), examiner = K.fig(L.medic, -10.2, 1.4, 1.2);
         examiner.armR.rotation.x = -1.2;
-        const gon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.08), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })); gon.position.set(0, -1.9, 0.1); examiner.armR.add(gon);
+        const gon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.08), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })); gon.position.set(0, -1.9, 0.1); examiner.armR.add(gon); addMover(gon, 'M_gon');
         // 握力測試檯
         K.box(8, FY + 2.5, 1.2, 3.6, 0.16, 1.6, 0xf8fafc); [[-1.6, -0.6], [1.6, -0.6], [-1.6, 0.6], [1.6, 0.6]].forEach(([dx, dz]) => K.box(8 + dx, FY + 1.21, 1.2 + dz, 0.14, 2.42, 0.14, 0x94a3b8));
         K.box(8.9, FY + 2.9, 1.2, 0.5, 0.6, 0.4, 0x1f2937); K.box(8.9, FY + 3.05, 1.42, 0.36, 0.26, 0.02, 0x22d3ee);
@@ -7973,7 +8082,8 @@
         });
         const fieldGeo = new THREE.PlaneGeometry(28, 28); fieldGeo.rotateX(-Math.PI / 2);
         const field = new THREE.Mesh(fieldGeo, new THREE.MeshStandardMaterial({ map: fieldTex, transparent: true, alphaTest: 0.4, roughness: 0.95 }));
-        field.position.set(0, baseTop + 0.09, 0); field.receiveShadow = true; bGroup.add(field); field.userData.keep = true;   // [模型] 草地與紅土的貼圖照樣保留
+        field.position.set(0, baseTop + 0.09, 0); field.receiveShadow = true; bGroup.add(field); field.userData.keep = true;   // [模型] 島上建築的模型不收它；ground.glb 載好後才收起來
+        GROUND_FIELD = field;
 
         const boxes = [], vaults = [], UP = new THREE.Vector3(0, 1, 0);
         const bx = (x, y, z, w, h, d, yaw, color) => boxes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, baseTop + y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(w, h, d)), color });
@@ -8117,6 +8227,20 @@
         const slopeLen = Math.hypot(9, 5.2), ang = Math.atan2(5.2, 9);
         const slopeGeo = new THREE.PlaneGeometry(21.6, slopeLen - 0.3); slopeGeo.rotateX(-Math.PI / 2 + ang);
         const slope = K.mesh(slopeGeo, new THREE.MeshStandardMaterial({ map: slopeTex, color: 0xd9d9d9, roughness: 0.9 }), 0, 2.6 + 0.06, 2.5, false); slope.userData.keep = true;   // [模型] 有園名大字的鋪面貼圖照樣保留
+        // [模型] ground.glb 載好後：彩色鋪面改用模型，這片只留園名大字（透明底），並往斜坡外移一點，蓋在模型的鋪面上
+        GROUND_SLOPE = () => {
+          const textTex = cachedTexture('sanchong-slope-text', () => {
+            const cvs = document.createElement('canvas'); cvs.width = 1024; cvs.height = 480;
+            const ctx = cvs.getContext('2d');
+            ctx.fillStyle = '#ffffff'; ctx.font = '800 62px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; ctx.textBaseline = 'middle';
+            const txt = '大臺北都會公園', tw = ctx.measureText(txt).width, scale = Math.min(1, 340 / tw);
+            ctx.save(); ctx.translate(668, 200); ctx.scale(scale, 1); ctx.fillText(txt, 0, 0); ctx.restore();
+            return new THREE.CanvasTexture(cvs);
+          });
+          slope.material = new THREE.MeshStandardMaterial({ map: textTex, color: 0xd9d9d9, roughness: 0.9, transparent: true, depthWrite: false });
+          slope.position.y += 0.12 * Math.cos(ang); slope.position.z += 0.12 * Math.sin(ang);    // 斜坡的法線方向（模型的鋪面最高約 0.1）
+          slope.receiveShadow = true;
+        };
         // 溜滑梯：沿著斜坡的彩色滑道（含兩側護欄）、綠色的管狀滑梯、階梯
         const onSlope = (x, t, w, len, color, lift = 0.16) => {       // t：沿斜坡由下（0）到上（1）的中心位置
           const z = 7 - 9 * t, y = 5.2 * t + lift;
