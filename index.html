@@ -1649,6 +1649,23 @@
               <div class="h-2 mt-1 rounded-full bg-slate-700 overflow-hidden"><div id="liftNioshBar" class="h-full rounded-full transition-all duration-300" style="width:0%;background:#84c845"></div></div>
               <p id="liftNioshNote" class="text-[10px] text-slate-500 mt-1"></p>
             </div>
+            <!-- 對腰椎的影響：依這一刻的壓縮力、剪力、腰椎彎曲，對照文獻中的傷害機轉（文字為初稿，待本科醫師核對） -->
+            <div class="rounded-xl bg-slate-900/50 border border-white/5 px-3 py-2.5 space-y-2.5">
+              <p class="font-bold text-slate-300">對腰椎的影響（這一刻）</p>
+              <div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-slate-200">椎體終板・壓迫</span><span id="liftInjCompChip" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700 text-slate-200"></span></div>
+                <p id="liftInjComp" class="text-[11px] text-slate-400 mt-0.5 leading-relaxed"></p>
+              </div>
+              <div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-slate-200">椎間盤與小面關節・前後錯動</span><span id="liftInjShearChip" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700 text-slate-200"></span></div>
+                <p id="liftInjShear" class="text-[11px] text-slate-400 mt-0.5 leading-relaxed"></p>
+              </div>
+              <div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-slate-200">椎間盤後緣與後方韌帶・彎腰</span><span id="liftInjFlexChip" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700 text-slate-200"></span></div>
+                <p id="liftInjFlex" class="text-[11px] text-slate-400 mt-0.5 leading-relaxed"></p>
+              </div>
+              <p class="text-[10px] text-slate-500 leading-relaxed">單次在參考值以下不代表沒有風險：長期反覆搬抬的累積負荷，與椎間盤退化、突出有關（認定參考指引的每日累積參考值：男 5,500 Nh、女 3,500 Nh）。以上是研究中的一般機轉，不能判斷個人是否已經受傷。</p>
+            </div>
             <details class="group rounded-xl bg-slate-900/50 border border-white/5 px-3 py-2">
               <summary class="cursor-pointer text-[11px] font-bold text-slate-400 hover:text-slate-200 list-none flex items-center justify-between">更多數據<span class="text-slate-500 group-open:rotate-180 transition-transform" aria-hidden="true">▾</span></summary>
               <div class="mt-2 space-y-1.5 text-[11px]">
@@ -1697,6 +1714,17 @@
               <div class="mt-2 pl-7 space-y-1.5">
                 <p><strong class="text-slate-100">物品離身體多遠。</strong>腰部承受的力，大約是「重量 × 物品離腰的水平距離」。把「物品離身體多遠」滑桿往右拉，會看到負荷上升得比換姿勢還快。</p>
                 <p>其次是重量、搬的速度與有沒有扭轉身體。蹲下時把物品放在兩腳之間，就能貼近身體，這正是「蹲下搬」真正有效的原因。</p>
+              </div>
+            </details>
+            <details class="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
+              <summary class="cursor-pointer font-bold text-white flex items-start gap-2 list-none"><span class="shrink-0 w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-extrabold flex items-center justify-center mt-px">Q</span><span>搬抬會怎麼傷到腰椎？</span></summary>
+              <div class="mt-2 pl-7 space-y-1.5">
+                <p>腰椎受傷大致有兩種情形：</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li><strong class="text-slate-100">一次負荷太大</strong>：壓迫力超過椎體能承受的程度時，椎體上下的「終板」會先出現微小骨折；彎著腰又出力時，椎間盤後緣的纖維環可能破裂，裡面的髓核往後突出，壓到神經就會腳麻、腳痛。</li>
+                  <li><strong class="text-slate-100">長期反覆累積</strong>：每次的負荷不算大，但天天反覆搬、反覆彎腰，組織來不及修復，椎間盤會逐漸退化、出現裂縫，最後突出。動物實驗發現，反覆彎腰比單純的重量更容易造成椎間盤突出。</li>
+                </ul>
+                <p>上方「對腰椎的影響」會依目前的姿勢、距離和重量，說明壓迫、前後錯動與彎腰這三種受力對腰椎的影響。骨質較差、年紀較大或椎間盤已經退化的人，能承受的負荷比較低。</p>
               </div>
             </details>
             <details class="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
@@ -1786,12 +1814,20 @@
                 <ul class="list-disc pl-5 space-y-1">
                   <li>椎體與椎間盤尺寸 <sup>[16][17]</sup>、頭部大小 <sup>[15]</sup>，只影響畫面；椎間盤繞中心旋轉，顏色為該節彎曲 ÷ 該節活動範圍 <sup>[14]</sup>。</li>
                 </ul>
+                <p class="font-bold text-slate-100">七、對腰椎的影響</p>
+                <ul class="list-disc pl-5 space-y-1">
+                  <li>壓迫：NIOSH 以 L5/S1 壓縮力為主要判準，因為椎間盤受壓被認為是椎體終板骨折、椎間盤突出與神經根刺激的主要原因。屍體研究的腰椎壓縮強度平均約 4.4 kN、個別差異大；一項研究中最多約兩成在 3.4 kN 以下就出現終板或椎體破壞，2.5 kN 以下僅一節；強度隨年齡、骨質與退化程度下降 <sup>[10]</sup>。6,400 N 以上多數勞工無法承受 <sup>[11]</sup>。</li>
+                  <li>剪力（上下椎體前後錯動）：依人體腰椎疲勞試驗的回顧，建議上限為偶爾（每天少於 100 次）1,000 N、頻繁（每天 100～1,000 次）700 N <sup>[22]</sup>。</li>
+                  <li>彎腰：腰椎前彎時，髓核被往後擠、椎間盤後緣纖維環與後方韌帶被拉緊；過度前彎合併受壓可造成椎間盤突出 <sup>[23]</sup>，動物實驗中，反覆前彎與後伸比壓縮力本身更容易引起突出 <sup>[24]</sup>。畫面以腰椎彎曲達各節活動範圍總和的 25% 區分兩種說法（與彎曲長條、椎間盤顏色轉橘的位置相同），這只是畫面用的分界，不是文獻閾值。</li>
+                  <li>累積：認定參考指引引用的德國 MDD，每日累積參考值男 5,500 Nh、女 3,500 Nh，一生累積男 25 MNh、女 17 MNh <sup>[4]</sup>。演示只計算單次搬抬，沒有計算累積。</li>
+                </ul>
                 <p class="font-bold text-slate-100">模型限制</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>身體尺寸是按比例推算：各節段的長度與質量依國人平均比例，隨輸入的身高、體重縮放，不是個人實測；搬起的姿勢採 26 名年輕男性的平均曲線，女性也套用同一組曲線。</li>
                   <li>靜態計算，未考慮搬抬速度；單一背肌模型可能高估壓縮力，靜態模型則可能低估實際負荷。</li>
                   <li>腹內壓公式在深度前彎（膝－髖－肩夾角小於約 60°）時算出負值，依模型取 0，即不計腹壓的支撐；剛離地的屈膝姿勢多屬此情形，壓縮力可能略為偏高（演示範圍內有算到腹壓時，腹部力最多約 200 N）。</li>
                   <li>假設：背肌力臂為仰臥姿勢量得，假設適用於前彎姿勢；剛離地時手臂伸直、握點在箱高一半；椎體各節採 L1 尺寸；L5/S1 以上軀幹的重心同整段軀幹，沿肩到髖的直線計算。</li>
+                  <li>剪力只計算上半身與物品重量沿椎間盤平面的分量，未計入背肌拉力方向的影響，實際剪力可能不同。</li>
                   <li>搬起過程的中間影格為動畫內插，數值只供參考。</li>
                 </ul>
                 <div class="text-slate-400 text-[11px] leading-relaxed space-y-2">
@@ -1831,6 +1867,12 @@
                     <li>勞動部勞工保險局。申請勞工職業災害保險職業病給付認定率：按給付種類、職業病成因及性別分。114 年 7～12 月、115 年 1～6 月。</li>
                     <li>勞動部職業安全衛生署。人因性危害預防計畫指引（初版）。103 年 8 月。</li>
                     <li>勞動部勞動及職業安全衛生研究所。職場肌肉骨骼傷病健康管理指引第二版（ILOSH110-T-174）。110 年 9 月；王子娟、謝曼麗。工作能力與健康管理探討研究（ILOSH105-A317）。2016。</li>
+                  </ol></div>
+                  <div><p class="text-slate-300">國際文獻：腰椎傷害機轉（只用於「對腰椎的影響」的說明）</p>
+                  <ol class="list-decimal pl-5 space-y-0.5" start="22">
+                    <li>Gallagher S, Marras WS. Tolerance of the lumbar spine to shear: a review and recommended exposure limits. <em>Clin Biomech</em>. 2012;27(10):973–978.</li>
+                    <li>Adams MA, Hutton WC. Prolapsed intervertebral disc: a hyperflexion injury. <em>Spine</em>. 1982;7(3):184–191.</li>
+                    <li>Callaghan JP, McGill SM. Intervertebral disc herniation: studies on a porcine model exposed to highly repetitive flexion/extension motion with compressive force. <em>Clin Biomech</em>. 2001;16(1):28–37.</li>
                   </ol></div>
                   <p>研究證據（不參與計算）：van Dieën 1999、Kingma 2006、Verbeek 2011（Cochrane）、Saraceni 2020，說明搬抬姿勢與腰痛的關係。</p>
                 </div>
@@ -2750,6 +2792,25 @@
         chip($('liftNioshChip'), !isFinite(li) || li > 3 ? '多數勞工風險增加' : li > 1 ? '部分勞工風險增加' : '多數可接受', !isFinite(li) || li > 3 ? 'r' : li > 1 ? 'a' : 'g');
         $('liftNioshNote').textContent = isFinite(li) ? `建議重量限值 RWL ${n.RWL.toFixed(1)} kg（目前 ${state.w} kg，起點評估）` : `H 超過 63 cm，NIOSH 建議重量限值為 0`;
         $('liftRwlTw').textContent = `${n.RWLtw.toFixed(1)} kg（常數 17 kg）`;
+        // ---- 對腰椎的影響：依這一刻的數值對照文獻中的傷害機轉（文字為初稿，待本科醫師核對）----
+        //   壓迫：[Waters] 屍體研究椎體壓縮強度平均 4.4 kN（Jäger & Luttmann），Brinckmann 1988 不到 21% 在 3.4 kN 以下破壞、2.5 kN 以下僅一節；[NIOSH1981] 6400 N
+        //   剪力：[Gallagher&Marras] 偶爾（每天少於 100 次）1000 N、頻繁（100～1000 次）700 N
+        //   彎腰：[Adams&Hutton][Callaghan&McGill] 負重下反覆前彎與椎間盤後緣纖維環破裂、突出有關；分級見下方 flexPct 的註解
+        const N = (v) => Math.round(v).toLocaleString();
+        const injC = lb.comp, injS = lb.shear;
+        if (injC > REF.compMax) { chip($('liftInjCompChip'), '多數人超過承受能力', 'r'); $('liftInjComp').textContent = `${N(injC)} N 超過 NIOSH 的 6,400 N，多數勞工的椎體終板無法承受，可能出現終板骨折、椎間盤受損。`; }
+        else if (injC >= REF.compAction) { chip($('liftInjCompChip'), '受傷機會增加', 'a'); $('liftInjComp').textContent = `${N(injC)} N：已超過 NIOSH 的 3,400 N。屍體研究中，最多約兩成的腰椎在 3,400 N 以下就出現終板或椎體破壞；負荷越高，破壞的比例越多。`; }
+        else if (injC >= 2500) { chip($('liftInjCompChip'), '少數人有風險', 'a'); $('liftInjComp').textContent = `${N(injC)} N：多數椎體可以承受，但骨質較差、年紀較大或椎間盤已退化的人，承受力較低，終板可能出現微小骨折。`; }
+        else { chip($('liftInjCompChip'), '多數可承受', 'g'); $('liftInjComp').textContent = `${N(injC)} N：一項屍體研究中，只有一節腰椎在 2,500 N 以下破壞。壓迫力主要由椎體終板承受，過大時終板會先出現微小骨折。`; }
+        if (injS > 1000) { chip($('liftInjShearChip'), '超過偶爾搬的上限', 'r'); $('liftInjShear').textContent = `剪力 ${N(injS)} N，超過偶爾搬（每天少於 100 次）建議的 1,000 N。剪力讓上下椎體前後錯動，由小面關節與椎間盤纖維環承受。`; }
+        else if (injS > 700) { chip($('liftInjShearChip'), '偶爾可，反覆不宜', 'a'); $('liftInjShear').textContent = `剪力 ${N(injS)} N，低於偶爾搬的 1,000 N，但超過每天 100～1,000 次時建議的 700 N。`; }
+        else { chip($('liftInjShearChip'), '低於建議上限', 'g'); $('liftInjShear').textContent = `剪力 ${N(injS)} N，低於每天 100～1,000 次時建議的 700 N。剪力讓上下椎體前後錯動，由小面關節與椎間盤纖維環承受。`; }
+        // 分級與畫面上的彎曲長條、椎間盤顏色相同：活動範圍的 25% 起轉為橘色（畫面用的分界，不是文獻閾值）
+        const flexPct = Math.round(flexIndex(P.lumbarFlex) * 100), flexDeg = (P.lumbarFlex * 180 / Math.PI).toFixed(0);
+        chip($('liftInjFlexChip'), `彎 ${flexDeg}°（活動範圍的 ${flexPct}%）`, flexPct >= 25 ? 'a' : 'g');
+        $('liftInjFlex').textContent = flexPct >= 25
+          ? '腰椎前彎：椎間盤的髓核被往後擠，後緣纖維環與後方韌帶被拉緊，彎得越多張力越大。負重下反覆彎腰，是纖維環破裂、椎間盤突出的機轉之一。'
+          : '腰椎接近自然弧度，椎間盤前後受力比較平均；彎得越多，後緣纖維環與後方韌帶承受的張力越大。';
         $('liftPostureText').textContent = state.s >= REF.stsqStoop ? '彎腰（實測曲線）' : state.s <= REF.stsqSquat ? '屈膝（實測曲線）' : `介於兩者之間（彎腰成分 ${Math.round(stoopWeight(state.s) * 100)}%）`;
         $('liftDistText').textContent = shortReach ? `${Math.round(state.H)} cm（手臂只搆得到約 ${Math.round(Hreal)} cm）` : `${Math.round(state.H)} cm`;
         document.querySelectorAll('.lift-preset').forEach(btn => { const on = Math.abs(+btn.dataset.liftPreset - state.s) < 0.5; btn.classList.toggle('bg-amber-500/25', on); btn.classList.toggle('text-amber-100', on); btn.classList.toggle('border-amber-400/40', on); btn.classList.toggle('bg-slate-800', !on); btn.classList.toggle('text-slate-300', !on); btn.classList.toggle('border-white/10', !on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); });
@@ -2758,7 +2819,6 @@
         const C0 = lowBack(state.w, P0).comp, Cnow = lb.comp;
         let Cpeak = 0, tPeak = 0;
         for (let t = 0; t <= 1.0001; t += 0.05) { const c = lowBack(state.w, pose(state.s, state.H, t)).comp; if (c > Cpeak) { Cpeak = c; tPeak = t; } }
-        const N = (v) => Math.round(v).toLocaleString();
         $('liftPeakText').textContent = `${N(Cpeak)} N`;
         if (cur.l > 0.95) insight = `站直後箱子在身前，壓縮力約 ${N(Cnow)} N，是剛離地時（${N(C0)} N）的 ${Math.round(Cnow / C0 * 100)}%。整個過程最高約 ${N(Cpeak)} N，出現在${tPeak < 0.1 ? '箱子剛離地、離身體最遠的那一刻' : `搬起到約 ${Math.round(tPeak * 100)}% 的時候`}。`;
         else if (cur.l > 0.05) insight = `這一刻的壓縮力約 ${N(Cnow)} N（剛離地時 ${N(C0)} N）。身體越直、箱子越靠近，負荷就越小；拖動「搬抬過程」可以停在任何一刻觀察。`;
