@@ -1589,7 +1589,7 @@
         <div class="lg:col-span-7 lg:row-start-1 space-y-3">
           <div class="rounded-2xl bg-slate-900/70 border border-white/10 p-2">
           <div id="liftStage" class="relative w-full aspect-[520/340] rounded-xl overflow-hidden bg-[#0b1220]">
-            <canvas id="liftCanvas" class="absolute inset-0 w-full h-full touch-none" role="img" aria-label="3D 人形與腰椎，顯示不同搬抬姿勢下腰椎的彎曲與椎間盤受壓情形；可用滑鼠或手指拖曳旋轉"></canvas>
+            <canvas id="liftCanvas" class="absolute inset-0 w-full h-full touch-none" role="img" aria-label="3D 人形與整條脊椎（腰椎凸顯），顯示不同搬抬姿勢下腰椎的彎曲與椎間盤受壓情形；可用滑鼠或手指拖曳旋轉"></canvas>
             <svg id="liftSvg" viewBox="0 0 520 340" class="absolute inset-0 w-full h-full hidden" role="img" aria-label="側面的人形與腰椎，顯示不同搬抬姿勢下腰椎的彎曲與椎間盤受壓情形"></svg>
             <div id="liftDragHint" class="absolute left-2 top-2 text-[10px] text-slate-400 pointer-events-none">拖曳可旋轉視角</div>
             <button id="liftResetView" type="button" class="absolute right-2 top-2 px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 hover:text-white">重設視角</button>
@@ -1810,9 +1810,10 @@
                   <li>「更多數據」的德國 MDD 估算採指引所列的雙手搬舉公式：1,800 N ＋ 75 N/kg × 物重 <sup>[4]</sup>；只看重量，不考慮姿勢、距離與身材。</li>
                   <li>國內對照：物流配送員研究（3DSSPP，平均搬運 13.8 kg）出貨作業低於 3400 N，車廂內疊貨 3532 N、配送 3847 N <sup>[6]</sup>；指引附錄二的軟體模擬（170 cm、70 kg），三種蹲姿（其中一種加上向右轉身 30 度）10 kg 為 2.4～2.9 kN、20 kg 為 3.8～4.2 kN <sup>[4]</sup>。三者姿勢設定不同，僅供數量級對照。</li>
                 </ul>
-                <p class="font-bold text-slate-100">六、腰椎的畫法</p>
+                <p class="font-bold text-slate-100">六、脊椎的畫法</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>椎體與椎間盤尺寸 <sup>[16][17]</sup>、頭部大小 <sup>[15]</sup>，只影響畫面；椎間盤繞中心旋轉，顏色為該節彎曲 ÷ 該節活動範圍 <sup>[14]</sup>。</li>
+                  <li>畫面畫出整條脊椎，腰椎以亮白色、琥珀色光暈與「腰椎 L1–L5」標籤凸顯。薦椎、胸椎 12 節與頸椎 7 節只畫出位置（胸椎沿腰椎上緣到肩向後微凸、頸椎沿肩到顱底向前微凸），各節大小為示意比例，不參與計算。</li>
                 </ul>
                 <p class="font-bold text-slate-100">七、對腰椎的影響</p>
                 <ul class="list-disc pl-5 space-y-1">
@@ -2428,6 +2429,43 @@
         const L5c = { x: Hp.x + (S.x - Hp.x) * REF.l5Frac, y: Hp.y + (S.y - Hp.y) * REF.l5Frac };
         return { A, K, H: Hp, L5, L5c, S, headC, segs, top, box, hand, elbow, wrist, trunkLean, lumbarFlex: lumbar, pelvis, D, st, reachShort, J: B.J, trunk: B.trunk };
       }
+      // 整條脊椎的畫法（只影響畫面，不參與計算）：薦椎、胸椎 T12～T1、頸椎 C7～C1
+      //   腰椎沿用依文獻尺寸算出的位置；胸椎沿 L1 上緣到肩的弧線排 12 節（向後凸），頸椎沿肩到顱底排 7 節（向前凸）
+      //   各節高度只是示意比例（胸椎由下往上漸小），依弧長縮放到剛好排滿；椎間盤取椎體高度的 25%（胸椎）、30%（頸椎）
+      const TH_H = [21, 20.5, 20, 19.5, 19, 18.5, 18, 17.5, 17, 16.5, 16, 15.5];   // T12 → T1（示意）
+      const CV_H = [14, 14, 13.5, 13.5, 13, 13, 12];                                // C7 → C1（示意）
+      function chainAlong(p0, p1, bulgeFrac, heights, discFrac) {
+        const dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy) || 1;
+        const n = { x: -dy / L, y: dx / L };                                         // 弦的前方（站直時朝 +x）
+        const c = { x: (p0.x + p1.x) / 2 + n.x * L * bulgeFrac, y: (p0.y + p1.y) / 2 + n.y * L * bulgeFrac };
+        const at = (t) => ({ x: (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x, y: (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y });
+        const N = 48, pts = [at(0)], cum = [0];
+        for (let i = 1; i <= N; i++) { pts.push(at(i / N)); cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)); }
+        const total = cum[N], units = heights.reduce((a, h) => a + h * (1 + discFrac), 0), k = total / units;
+        const pointAt = (s) => {
+          let i = 1; while (i < N && cum[i] < s) i++;
+          const f = (s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), a = pts[i - 1], b = pts[i];
+          return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, ang: Math.atan2(b.x - a.x, a.y - b.y) };
+        };
+        const verts = [], discs = [];
+        let s = 0;
+        heights.forEach((h) => {
+          const d = h * discFrac * k, v = h * k;
+          discs.push({ ...pointAt(s + d / 2), len: d });
+          verts.push({ ...pointAt(s + d + v / 2), len: v });
+          s += d + v;
+        });
+        return { verts, discs };
+      }
+      function wholeSpine(P) {
+        const D = P.D, up = (a) => ({ x: Math.sin(a), y: -Math.cos(a) });
+        const th = chainAlong(P.top, P.S, -0.06, TH_H, 0.25);
+        const u = up(P.trunkLean), cEnd = { x: P.S.x + u.x * (D.neck + D.headR * 0.45), y: P.S.y + u.y * (D.neck + D.headR * 0.45) };
+        const cv = chainAlong(P.S, cEnd, 0.05, CV_H, 0.3);
+        const sa = P.pelvis + rad(40), sLen = D.pelvis * 0.9;                        // 薦椎：自 L5 下緣往下、往後（與骨盆一起轉動）
+        const sacrum = { x: P.L5.x - Math.sin(sa) * sLen / 2, y: P.L5.y + Math.cos(sa) * sLen / 2, ang: sa, len: sLen };
+        return { th, cv, sacrum };
+      }
       // 各節段重心位置（國人資料 [勞安所人體計測]）：軀幹重心自肩關節（近端）沿肩→髖量起；頭頸重心自肩沿軀幹方向往上量起；手臂自近端關節量起
       //   手掌：握拳時重心沿手腕→握拳中心的方向，取該距離 × 重心比例 × 2（假設握拳中心在手掌長度的一半；手掌只占體重 0.4～0.6%）
       function segCOMs(P) {
@@ -2578,18 +2616,40 @@
         G.head = part(new THREE.SphereGeometry(0.105, 20, 16), mat(SKIN));
         G.upperL = limb(0.045, ghost(SKIN)); G.upperR = limb(0.045, ghost(SKIN));
         G.foreL = limb(0.04, ghost(SKIN)); G.foreR = limb(0.04, ghost(SKIN));
-        // 脊椎：骶骨、5 節椎體（含棘突）、5 個楔形椎間盤、胸椎塊
+        // 脊椎：腰椎 5 節椎體（含棘突）與 5 個楔形椎間盤（凸顯：亮白骨色、微微發光、外圍一圈琥珀色光暈與「腰椎」標籤）
+        //   其餘的薦椎、胸椎 12 節、頸椎 7 節用灰藍色、半透明，只畫出整條脊椎的位置
         G.verts = []; G.spines = []; G.discs = [];
+        const LUMBAR = mat(BONE, { roughness: 0.45, emissive: 0x4a3510, emissiveIntensity: 0.55 });
         for (let i = 0; i < 5; i++) {
-          const v = part(new THREE.BoxGeometry(REF.endplate / 1000, REF.vbh / 1000, REF.vbWidth / 1000), mat(BONE, { roughness: 0.5 }));   // [腰椎統合分析]
-          const sp = part(new THREE.BoxGeometry(0.05, 0.02, 0.025), mat(BONE, { roughness: 0.5 }));
+          const v = part(new THREE.BoxGeometry(REF.endplate / 1000, REF.vbh / 1000, REF.vbWidth / 1000), LUMBAR);   // [腰椎統合分析]
+          const sp = part(new THREE.BoxGeometry(0.05, 0.02, 0.025), LUMBAR);
           G.verts.push(v); G.spines.push(sp);
           const geo = new THREE.CylinderGeometry(REF.endplate / 2000, REF.endplate / 2000, 1, 22);   // 椎間盤直徑＝終板深度 [腰椎統合分析]
           geo.userData.base = geo.attributes.position.array.slice();
           const d = part(geo, mat(0x84c845, { roughness: 0.45 }));
           G.discs.push(d);
         }
-        G.thorax = part(new THREE.BoxGeometry(REF.endplate / 1000, 1, REF.vbWidth / 1000), mat(BONE, { roughness: 0.55 }));
+        const OTHER = mat(0x8ea0b8, { roughness: 0.6, transparent: true, opacity: 0.78 });
+        const OTHER_DISC = mat(0x5b6b82, { roughness: 0.6, transparent: true, opacity: 0.6 });
+        const chainMeshes = (n, depth, width, spLen) => Array.from({ length: n }, () => ({
+          v: part(new THREE.BoxGeometry(depth, 1, width), OTHER),
+          sp: part(new THREE.BoxGeometry(spLen, 0.012, 0.012), OTHER),
+          d: part(new THREE.CylinderGeometry(depth / 2, depth / 2, 1, 14), OTHER_DISC)
+        }));
+        G.thor = chainMeshes(12, 0.028, 0.034, 0.045);     // 胸椎：前後深約 2.8 cm、棘突較長（示意）
+        G.cerv = chainMeshes(7, 0.017, 0.024, 0.03);       // 頸椎：較小（示意）
+        G.sacrum = part(new THREE.CylinderGeometry(0.03, 0.012, 1, 4), OTHER);   // 薦椎：上寬下窄的楔形
+        G.sacrum.geometry.rotateY(Math.PI / 4); G.sacrum.scale.z = 1.5;
+        // 腰椎的光暈與標籤
+        G.halo = part(new THREE.CylinderGeometry(0.05, 0.05, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+        G.halo.castShadow = false;
+        const tagC = document.createElement('canvas'); tagC.width = 256; tagC.height = 72;
+        const tg = tagC.getContext('2d');
+        tg.fillStyle = 'rgba(120,80,10,0.85)'; tg.beginPath(); tg.roundRect ? tg.roundRect(0, 0, 256, 72, 18) : tg.rect(0, 0, 256, 72); tg.fill();
+        tg.fillStyle = '#fde68a'; tg.font = 'bold 38px system-ui, sans-serif'; tg.textAlign = 'center'; tg.textBaseline = 'middle'; tg.fillText('腰椎 L1–L5', 128, 38);
+        const tagTex = new THREE.CanvasTexture(tagC); tagTex.encoding = THREE.sRGBEncoding;
+        G.lumbarTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false }));
+        G.lumbarTag.scale.set(0.22, 0.062, 1); G.lumbarTag.renderOrder = 10; scene.add(G.lumbarTag);
         // 物品：紙箱 + 重量標籤
         G.boxMat = mat(0xd6a66b, { roughness: 0.9 });
         G.box = part(new THREE.BoxGeometry(1, 1, 1), G.boxMat);
@@ -2686,10 +2746,25 @@
           const c = colorRgb(Math.min(1, sg.flex / sg.rom));                 // 顏色：該節彎曲 ÷ 該節活動範圍 [WhitePanjabi]
           disc.material.color.setRGB(c[0] / 255, c[1] / 255, c[2] / 255).convertSRGBToLinear();
         });
-        _v.a.set(top.x, top.y, 0); _v.b.set(s.x, s.y, 0);
-        G.thorax.position.copy(_v.a).add(_v.b).multiplyScalar(0.5);
-        G.thorax.scale.set(1, _v.a.distanceTo(_v.b), 1);
-        G.thorax.rotation.set(0, 0, -P.trunkLean);
+        // 其餘脊椎：胸椎、頸椎、薦椎（只畫位置，見 wholeSpine）
+        const W = wholeSpine(P);
+        const placeChain = (meshes, ch, spOff) => ch.verts.forEach((vt, i) => {
+          const m = meshes[i], c = pt(vt), dc = pt(ch.discs[i]);
+          placeSeg(m.v, c.x, c.y, vt.ang); m.v.scale.y = M(vt.len);
+          placeSeg(m.d, dc.x, dc.y, ch.discs[i].ang); m.d.scale.y = Math.max(0.001, M(ch.discs[i].len));
+          const back = spOff + m.sp.geometry.parameters.width / 2;                 // 棘突：往後、略往下斜
+          m.sp.position.set(c.x - Math.cos(vt.ang) * back, c.y + Math.sin(vt.ang) * back - 0.008, 0);
+          m.sp.rotation.set(0, 0, -vt.ang + 0.35);
+        });
+        placeChain(G.thor, W.th, 0.014);
+        placeChain(G.cerv, W.cv, 0.008);
+        const sc = pt(W.sacrum); placeSeg(G.sacrum, sc.x, sc.y, W.sacrum.ang); G.sacrum.scale.y = M(W.sacrum.len);   // 寬的一端朝上接 L5
+        // 腰椎的光暈：自 L5 下緣到 L1 上緣，稍微往後包住棘突；標籤放在腰椎後方
+        const lb0 = pt({ x: P.segs[0].bx, y: P.segs[0].by }), lb1 = pt(P.top);
+        const la = Math.atan2(lb1.x - lb0.x, lb1.y - lb0.y), lLen = Math.hypot(lb1.x - lb0.x, lb1.y - lb0.y);
+        G.halo.position.set((lb0.x + lb1.x) / 2 - Math.cos(la) * 0.012, (lb0.y + lb1.y) / 2 + Math.sin(la) * 0.012, 0);
+        G.halo.rotation.set(0, 0, -la); G.halo.scale.y = lLen + 0.02;
+        G.lumbarTag.position.set((lb0.x + lb1.x) / 2 - Math.cos(la) * 0.16, (lb0.y + lb1.y) / 2 + Math.sin(la) * 0.16 + 0.02, 0);
         // 箱子：NIOSH 最佳容器尺寸 40 × 30 cm [Waters]
         const bl = REF.boxLen / 100, bh = REF.boxH / 100;
         G.box.scale.set(bl, bh, BOX_W);
@@ -2726,9 +2801,16 @@
         els.boxLabel = mk('text', { x: 0, y: -14, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#3f2a14' }, els.box);
         els.arm = mk('path', { fill: 'none', stroke: '#94a3b8', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
         els.head = mk('circle', { r: 16, fill: '#e2e8f0' });
+        // 其餘脊椎（胸椎 12、頸椎 7、薦椎）灰藍色；腰椎亮白、琥珀色外框與「腰椎」標示
+        els.sacrum = mk('polygon', { fill: '#8ea0b8', opacity: 0.8 });
+        els.others = [];
+        for (let i = 0; i < 19; i++) els.others.push(mk('rect', { rx: 1, fill: '#8ea0b8', opacity: 0.8 }));
+        els.lumbarHalo = mk('path', { fill: 'none', stroke: '#fbbf24', 'stroke-width': 14, 'stroke-linecap': 'round', opacity: 0.18 });
+        els.lumbarTag = mk('text', { 'font-size': 10, 'font-weight': 700, fill: '#fcd34d', 'text-anchor': 'end' });
+        els.lumbarTag.textContent = '腰椎';
         els.discs = []; els.verts = [];
         for (let i = 0; i < 5; i++) els.discs.push(mk('polygon', { fill: '#84c845', stroke: '#0b1220', 'stroke-width': 1 }));
-        for (let i = 0; i < 5; i++) els.verts.push(mk('rect', { width: 6, height: 5, rx: 1, fill: '#f8fafc', stroke: '#334155', 'stroke-width': 0.6 }));
+        for (let i = 0; i < 5; i++) els.verts.push(mk('rect', { width: 6, height: 5, rx: 1, fill: '#fffbeb', stroke: '#f59e0b', 'stroke-width': 0.8 }));
         els.loadArrow = mk('path', { fill: 'none', stroke: '#fbbf24', 'stroke-width': 2, 'stroke-dasharray': '4 3' });
         els.loadText = mk('text', { 'font-size': 11, fill: '#fbbf24', 'font-weight': 700 });
       }
@@ -2743,6 +2825,19 @@
         els.box.setAttribute('transform', `translate(${P.box.x.toFixed(1)} ${P.box.y.toFixed(1)}) scale(${(D.boxL / 44).toFixed(3)} ${(D.boxH / 40).toFixed(3)})`);
         els.boxLabel.textContent = `${state.w} kg`;
         const half = D.depth / 2;
+        const W = wholeSpine(P);
+        [...W.th.verts.map(v => ({ v, dep: px(0.028) })), ...W.cv.verts.map(v => ({ v, dep: px(0.017) }))].forEach(({ v, dep }, i) => {
+          const r = els.others[i];
+          r.setAttribute('x', -dep / 2); r.setAttribute('y', -v.len / 2); r.setAttribute('width', dep); r.setAttribute('height', v.len);
+          r.setAttribute('transform', `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)}) rotate(${(v.ang * 180 / Math.PI).toFixed(1)})`);
+        });
+        { const sa = W.sacrum, ux = Math.sin(sa.ang), uy = -Math.cos(sa.ang), nx = -uy, ny = ux, wT = px(0.03), wB = px(0.012), hl = sa.len / 2;
+          const p = [[hl, wT], [hl, -wT], [-hl, -wB], [-hl, wB]].map(([a, b]) => fmt(sa.x + ux * a + nx * b, sa.y + uy * a + ny * b));
+          els.sacrum.setAttribute('points', p.join(' ')); }
+        const b0 = { x: P.segs[0].bx, y: P.segs[0].by };
+        els.lumbarHalo.setAttribute('d', `M${fmt(b0.x, b0.y)} L${fmt(P.top.x, P.top.y)}`);
+        const lm = { x: (b0.x + P.top.x) / 2, y: (b0.y + P.top.y) / 2 }, la = Math.atan2(P.top.x - b0.x, b0.y - P.top.y);
+        els.lumbarTag.setAttribute('x', (lm.x - Math.cos(la) * 14).toFixed(1)); els.lumbarTag.setAttribute('y', (lm.y - Math.sin(la) * 14 + 3).toFixed(1));
         P.segs.forEach((sg, i) => {
           const ax = Math.sin(sg.ang), ay = -Math.cos(sg.ang);
           const r = els.verts[i];
