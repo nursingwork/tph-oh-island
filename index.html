@@ -1656,7 +1656,7 @@
                 <div class="flex justify-between gap-2"><span class="text-slate-400">剪力</span><span id="liftShearText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">腰椎總彎曲</span><span id="liftFlexText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="h-1.5 rounded-full bg-slate-700 overflow-hidden"><div id="liftFlexBar" class="h-full rounded-full transition-all duration-300" style="width:0%;background:#84c845"></div></div>
-                <div class="flex justify-between gap-2"><span class="text-slate-400">德國 MDD 簡易估算</span><span id="liftCompMdd" class="text-slate-200 tabular-nums"></span></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">德國 MDD 估算（雙手搬舉）</span><span id="liftCompMdd" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">以國人重量常數算的 RWL</span><span id="liftRwlTw" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">物品水平距離 H</span><span id="liftHText" class="text-slate-200 tabular-nums"></span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-400">物品到 L5/S1 水平距離 HD</span><span id="liftHDText" class="text-slate-200 tabular-nums"></span></div>
@@ -1759,6 +1759,8 @@
                   <li>軀幹總前傾：剛離地時依「伸直的手臂剛好搆到箱子握點」求解，之後依同一研究實測的軀幹進程回到站直 <sup>[13]</sup>。以 H 45 cm 求得的軀幹前傾（彎腰約 109°、屈膝約 56°），與該研究實測值（約 111°、60°）相差 5° 以內。</li>
                   <li>腰椎彎曲：剛離地時彎腰 35.9°、屈膝 25.1° <sup>[12]</sup>，之後依實測的腰部進程減少，並依各節屈伸活動範圍分配 <sup>[14]</sup>；其餘前傾由骨盆提供。</li>
                   <li>假設：原文髖角為大腿相對於骨盆，以站直時骨盆回正推算骨盆角度；手與箱子的路徑為設計值（原文未提供上肢資料），箱子在搬起途中不會被推離身體。</li>
+                  <li>站直的終點：兩條曲線站直時的讀值略有不同（屈膝曲線的軀幹仍前傾約 6.5°、彎腰曲線約 0.5°），不論用哪種技巧搬起，站直抱箱的姿勢都取兩者平均，修正量隨搬起進度逐漸加入，剛離地的實測值不變。</li>
+                  <li>箱子比腳尖或膝蓋更靠近身體時，畫面上兩腳跨在箱子兩側；計算是側面的二維模型，不受左右站寬影響。手臂搆不到設定的距離時（身材較矮、距離最遠），箱子停在搆得到的位置，壓縮力與 NIOSH 都改用實際距離，畫面會標示。</li>
                 </ul>
                 <p class="font-bold text-slate-100">三、L5/S1 壓縮力（Chaffin 懸臂式低背模型）<sup>[3][8]</sup></p>
                 <p class="font-mono text-[11px] text-slate-200 bg-slate-800/70 rounded-lg px-3 py-2">① M = 上半身重 × b ＋ 物重 × h（對 L5/S1）<br>② 腹內壓 P_A = 10⁻⁴ × [43 − 0.36 × (180 − θH)] × M^1.8（mmHg，上限 150）<br>③ 腹部力 F_A = P_A × 465 cm²<br>④ 背肌力 F_m =（M − D × F_A）÷ E；E = 4.75 cm，D = 0.067 ＋ 0.082 × sin(180° − θH)<br>⑤ 壓縮力 = cos α ×（上方總重 ＋ 物重）− F_A ＋ F_m；剪力 = sin α ×（上方總重 ＋ 物重）</p>
@@ -1777,7 +1779,8 @@
                 <p class="font-bold text-slate-100">五、判讀與對照</p>
                 <ul class="list-disc pl-5 space-y-1">
                   <li>黃線為《職業性腰椎椎間盤突出認定參考指引》的單次腰部應力參考值，男 3.2 kN、女 2.5 kN <sup>[4]</sup>；白線為 NIOSH 3400 N <sup>[11]</sup>。國內研究以 MRI 評估 553 名受試者，發現預測椎間盤突出的最佳單次閾值為男性 3000 N、女性 2800 N，也支持依性別區分判讀 <sup>[7]</sup>。判讀線與本模型來自不同研究，僅供相對比較；指引的認定還需要每日與一生的累積負荷，演示不能用來判斷是否為職業病。</li>
-                  <li>國內對照：物流配送員研究（3DSSPP，平均搬運 13.8 kg）出貨作業低於 3400 N，車廂內疊貨 3532 N、配送 3847 N <sup>[6]</sup>；指引附錄二的軟體模擬（170 cm、70 kg），蹲姿 10 kg 為 2.4～2.9 kN、20 kg 為 3.8～4.2 kN <sup>[4]</sup>。三者姿勢設定不同，僅供數量級對照。</li>
+                  <li>「更多數據」的德國 MDD 估算採指引所列的雙手搬舉公式：1,800 N ＋ 75 N/kg × 物重 <sup>[4]</sup>；只看重量，不考慮姿勢、距離與身材。</li>
+                  <li>國內對照：物流配送員研究（3DSSPP，平均搬運 13.8 kg）出貨作業低於 3400 N，車廂內疊貨 3532 N、配送 3847 N <sup>[6]</sup>；指引附錄二的軟體模擬（170 cm、70 kg），三種蹲姿（其中一種加上向右轉身 30 度）10 kg 為 2.4～2.9 kN、20 kg 為 3.8～4.2 kN <sup>[4]</sup>。三者姿勢設定不同，僅供數量級對照。</li>
                 </ul>
                 <p class="font-bold text-slate-100">六、腰椎的畫法</p>
                 <ul class="list-disc pl-5 space-y-1">
@@ -1787,6 +1790,7 @@
                 <ul class="list-disc pl-5 space-y-1">
                   <li>身體尺寸是按比例推算：各節段的長度與質量依國人平均比例，隨輸入的身高、體重縮放，不是個人實測；搬起的姿勢採 26 名年輕男性的平均曲線，女性也套用同一組曲線。</li>
                   <li>靜態計算，未考慮搬抬速度；單一背肌模型可能高估壓縮力，靜態模型則可能低估實際負荷。</li>
+                  <li>腹內壓公式在深度前彎（膝－髖－肩夾角小於約 60°）時算出負值，依模型取 0，即不計腹壓的支撐；剛離地的屈膝姿勢多屬此情形，壓縮力可能略為偏高（演示範圍內有算到腹壓時，腹部力最多約 200 N）。</li>
                   <li>假設：背肌力臂為仰臥姿勢量得，假設適用於前彎姿勢；剛離地時手臂伸直、握點在箱高一半；椎體各節採 L1 尺寸；L5/S1 以上軀幹的重心同整段軀幹，沿肩到髖的直線計算。</li>
                   <li>搬起過程的中間影格為動畫內插，數值只供參考。</li>
                 </ul>
@@ -2199,7 +2203,7 @@
         lumbarStoop: 35.9, lumbarSquat: 25.1,                                                       // [vonArx] 度
         stsqSquat: 30, stsqStoop: 90,                                                               // 姿勢滑桿刻度：30 = 屈膝實測曲線、90 = 彎腰實測曲線
         LC: 23, LCtw: 17 /* 國人重量常數，不分性別 */, Hmin: 25, Hmax: 63, boxLen: 40, boxH: 30,                   // [Waters][陳李1998] kg、cm
-        esArm: 0.0475, faMax: 929.8, diaphragm: 465, mmHgToNcm2: 0.0133,                            // [IOSH87-H334][Chaffin] m、N、cm²、N/cm²
+        esArm: 0.0475, faMax: 929.8, diaphragm: 465, mmHgToNcm2: 0.01333,                          // [IOSH87-H334][Chaffin] m、N、cm²、N/cm²
         compAction: 3400, compMax: 6400,                                                             // [NIOSH1981] N
         guideComp: { m: 3200, f: 2500 }, mddBase: 1800, mddPerKg: 75                                // [認定參考指引] N、N、N/kg
       };
@@ -2267,9 +2271,17 @@
       }
       // 姿勢滑桿 → 彎腰成分 w（0 = 屈膝曲線、1 = 彎腰曲線）；介於兩者之間時依比例混合兩條實測曲線
       const stoopWeight = (s) => Math.max(0, Math.min(1, (s - REF.stsqSquat) / (REF.stsqStoop - REF.stsqSquat)));
+      // 共同的站直姿勢：兩條曲線的終點讀值略有不同（屈膝曲線站直時軀幹仍前傾約 6.5°、彎腰曲線約 0.5°），
+      //   不論用哪種技巧搬起，站直抱箱的姿勢應該相同，所以終點取兩者平均；修正量隨進度 t 線性加入，剛離地（t = 0）的實測值不變
+      const HWANG_END = {};
+      for (const j of ['ankle', 'knee', 'hip', 'waist']) HWANG_END[j] = (HWANG.squat[j][HWANG.t.length - 1] + HWANG.stoop[j][HWANG.t.length - 1]) / 2;
       function jointsAt(s, t) {
-        const w = stoopWeight(s), out = {};
-        for (const j of ['ankle', 'knee', 'hip', 'waist']) out[j] = (1 - w) * pchip(HWANG.t, HWANG.squat[j], t) + w * pchip(HWANG.t, HWANG.stoop[j], t);
+        const w = stoopWeight(s), out = {}, n = HWANG.t.length - 1;
+        for (const j of ['ankle', 'knee', 'hip', 'waist']) {
+          const sq = pchip(HWANG.t, HWANG.squat[j], t) - (HWANG.squat[j][n] - HWANG_END[j]) * t;
+          const st = pchip(HWANG.t, HWANG.stoop[j], t) - (HWANG.stoop[j][n] - HWANG_END[j]) * t;
+          out[j] = (1 - w) * sq + w * st;
+        }
         return out;
       }
       // 腿：由踝背屈角與膝屈曲角（°）組出膝與髖的位置
@@ -2400,6 +2412,7 @@
         // 步驟 2：腹內壓（mmHg），θH 為膝－髖－肩的夾角
         const vK = { x: P.K.x - P.H.x, y: P.K.y - P.H.y }, vS = { x: P.S.x - P.H.x, y: P.S.y - P.H.y };
         const thetaH = deg(Math.acos(Math.max(-1, Math.min(1, (vK.x * vS.x + vK.y * vS.y) / (Math.hypot(vK.x, vK.y) * Math.hypot(vS.x, vS.y) || 1)))));
+        //   θH 小於約 60°（深度前彎）時括號內為負值，依模型取 0，即不計腹壓的支撐；說明的「模型限制」有寫
         const PA = Math.max(0, 1e-4 * (43 - 0.36 * (180 - thetaH)) * Math.pow(M, 1.8));
         // 步驟 3：腹部力 F_A = P_A × 465 cm²
         const FA = Math.min(REF.faMax, PA * REF.mmHgToNcm2 * REF.diaphragm);      // 腹壓上限 150 mmHg → F_A ≤ 929.8 N [IOSH87-H334]
@@ -2479,6 +2492,7 @@
 
       // =============== 3D 版本 ===============
       const M = (px) => px / PX_PER_M;                       // 像素 → 公尺
+      const BOX_W = 0.34;                                    // 箱子左右寬度（公尺，只影響畫面）：雙手握在兩側、兩腳可跨在兩側
       const toWorld = (pt, A) => new THREE.Vector3(M(pt.x - A.x), M(320 - pt.y), 0);
       function init3D() {
         const canvas = document.getElementById('liftCanvas');
@@ -2561,8 +2575,8 @@
         G.cam.aspect = w / h; G.cam.updateProjectionMatrix();
       }
       const _v = { a: new THREE.Vector3(), b: new THREE.Vector3(), m: new THREE.Vector3(), q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0) };
-      function placeLimb(mesh, a, b, z) {
-        _v.a.set(a.x, a.y, z); _v.b.set(b.x, b.y, z);
+      function placeLimb(mesh, a, b, z, zb = z) {
+        _v.a.set(a.x, a.y, z); _v.b.set(b.x, b.y, zb);
         const len = _v.a.distanceTo(_v.b);
         mesh.position.copy(_v.a).add(_v.b).multiplyScalar(0.5);
         mesh.scale.set(1, len, 1);
@@ -2586,9 +2600,15 @@
       function draw3D(P) {
         const A = P.A, D = P.D, pt = (q) => ({ x: M(q.x - A.x), y: M(GROUND - q.y) });
         const a = pt(P.A), k = pt(P.K), h = pt(P.H), s = pt(P.S), top = pt(P.top), head = pt(P.headC), el = pt(P.elbow), hand = pt(P.hand), box = pt(P.box);
-        placeLimb(G.shankL, a, k, 0.1); placeLimb(G.shankR, a, k, -0.1);
-        placeLimb(G.thighL, k, h, 0.1); placeLimb(G.thighR, k, h, -0.1);
-        G.footL.position.set(a.x + 0.06, 0.035, 0.1); G.footR.position.set(a.x + 0.06, 0.035, -0.1);
+        // 兩腳跨在箱子兩側：剛離地時箱子比腳尖或膝蓋還靠近身體，兩腳就張開到箱子兩側（站姿整段固定，不會在搬起途中移動腳）
+        //   只影響畫面；計算是側面二維，不受左右站寬影響
+        const p0 = P.l0 || P, k0 = pt(p0.K), b0 = pt(p0.box);
+        const legFront = Math.max(a.x + 0.19, k0.x) + 0.08, boxNear = b0.x - REF.boxLen / 200;
+        const straddle = Math.max(0, Math.min(1, (legFront - boxNear) / 0.08));
+        const zLeg = lerp(0.1, BOX_W / 2 + 0.08, straddle);
+        placeLimb(G.shankL, a, k, zLeg); placeLimb(G.shankR, a, k, -zLeg);
+        placeLimb(G.thighL, k, h, zLeg, 0.1); placeLimb(G.thighR, k, h, -zLeg, -0.1);   // 大腿由膝（張開）斜向髖（髖寬不變）
+        G.footL.position.set(a.x + 0.06, 0.035, zLeg); G.footR.position.set(a.x + 0.06, 0.035, -zLeg);
         const l5 = pt(P.L5); placeSeg(G.pelvis, (h.x + l5.x) / 2, (h.y + l5.y) / 2, P.pelvis);
         // 軀幹：髖→肩的半透明塊
         _v.a.set(h.x, h.y, 0); _v.b.set(s.x, s.y, 0);
@@ -2630,9 +2650,9 @@
         G.thorax.rotation.set(0, 0, -P.trunkLean);
         // 箱子：NIOSH 最佳容器尺寸 40 × 30 cm [Waters]
         const bl = REF.boxLen / 100, bh = REF.boxH / 100;
-        G.box.scale.set(bl, bh, 0.4);
+        G.box.scale.set(bl, bh, BOX_W);
         G.box.position.set(box.x, box.y + bh / 2, 0);
-        G.label.position.set(box.x, box.y + bh / 2, 0.2 + 0.003);
+        G.label.position.set(box.x, box.y + bh / 2, BOX_W / 2 + 0.003);
         drawLabel(state.w);
         // NIOSH H：踝中點到手的水平距離
         const dx = hand.x - a.x;
@@ -2700,8 +2720,9 @@
       // ---- 讀數（兩種模式共用）----
       function draw() {
         const P = pose(state.s, state.H, cur.l);
-        const flexNorm = mode === '3d' ? draw3D(P) : draw2D(P);
         const P0 = pose(state.s, state.H, 0);
+        P.l0 = P0;                                    // 3D 畫面用剛離地的姿勢決定兩腳站寬
+        const flexNorm = mode === '3d' ? draw3D(P) : draw2D(P);
         const $ = (id) => document.getElementById(id);
         const deg = P.lumbarFlex * 180 / Math.PI;
         $('liftFlexBar').style.width = `${Math.round(flexNorm * 100)}%`; $('liftFlexBar').style.background = color(flexNorm * 2);
@@ -2717,9 +2738,11 @@
         chip($('liftCompChip'), lb.comp > REF.compMax ? '超過 6400 N' : lb.comp >= gThr || lb.comp > REF.compAction ? '達參考值' : '低於參考值', lb.comp > REF.compMax ? 'r' : lb.comp >= gThr || lb.comp > REF.compAction ? 'a' : 'g');
         $('liftCompNote').textContent = `黃線：認定參考指引 ${(gThr / 1000).toFixed(1)} kN（${body.sex === 'f' ? '女' : '男'}）｜白線：NIOSH 3400 N`;
         $('liftCompMdd').textContent = `${(REF.mddBase + REF.mddPerKg * state.w).toLocaleString()} N`;
-        $('liftHText').textContent = `${Math.round(state.H)} cm（踝中點到手，NIOSH）`;
+        // 手臂搆不到設定的距離時（身材較矮、距離最遠），箱子停在搆得到的位置，計算與 NIOSH 都改用實際距離
+        const Hreal = (P0.hand.x - P0.A.x) / PX_PER_M * 100, shortReach = state.H - Hreal > 0.5;
+        $('liftHText').textContent = shortReach ? `${Math.round(Hreal)} cm（設定 ${Math.round(state.H)} cm 搆不到）` : `${Math.round(state.H)} cm（踝中點到手，NIOSH）`;
         $('liftHDText').textContent = `${Math.round(((P.hand.x - P.L5c.x) / PX_PER_M) * 100)} cm（這一刻，IOSH87-H334）`;
-        const n = niosh(state.w, state.H, P.D, P.A);
+        const n = niosh(state.w, shortReach ? Hreal : state.H, P.D, P.A);
         const li = n.LI;
         $('liftNioshText').textContent = `LI ${isFinite(li) ? li.toFixed(2) : '—'}`;
         $('liftNioshBar').style.width = `${Math.min(100, Math.round((isFinite(li) ? li : 3) / 3 * 100))}%`;
@@ -2728,7 +2751,7 @@
         $('liftNioshNote').textContent = isFinite(li) ? `建議重量限值 RWL ${n.RWL.toFixed(1)} kg（目前 ${state.w} kg，起點評估）` : `H 超過 63 cm，NIOSH 建議重量限值為 0`;
         $('liftRwlTw').textContent = `${n.RWLtw.toFixed(1)} kg（常數 17 kg）`;
         $('liftPostureText').textContent = state.s >= REF.stsqStoop ? '彎腰（實測曲線）' : state.s <= REF.stsqSquat ? '屈膝（實測曲線）' : `介於兩者之間（彎腰成分 ${Math.round(stoopWeight(state.s) * 100)}%）`;
-        $('liftDistText').textContent = `${Math.round(state.H)} cm`;
+        $('liftDistText').textContent = shortReach ? `${Math.round(state.H)} cm（手臂只搆得到約 ${Math.round(Hreal)} cm）` : `${Math.round(state.H)} cm`;
         document.querySelectorAll('.lift-preset').forEach(btn => { const on = Math.abs(+btn.dataset.liftPreset - state.s) < 0.5; btn.classList.toggle('bg-amber-500/25', on); btn.classList.toggle('text-amber-100', on); btn.classList.toggle('border-amber-400/40', on); btn.classList.toggle('bg-slate-800', !on); btn.classList.toggle('text-slate-300', !on); btn.classList.toggle('border-white/10', !on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); });
         $('liftWeightText').textContent = `${state.w} 公斤`;
         let insight;
@@ -2741,12 +2764,14 @@
         else if (cur.l > 0.05) insight = `這一刻的壓縮力約 ${N(Cnow)} N（剛離地時 ${N(C0)} N）。身體越直、箱子越靠近，負荷就越小；拖動「搬抬過程」可以停在任何一刻觀察。`;
         else {
           const Cstoop = lowBack(state.w, pose(REF.stsqStoop, state.H, 0)).comp, Csquat = lowBack(state.w, pose(REF.stsqSquat, state.H, 0)).comp;
+          // 同一距離比較兩種姿勢，再比較「目前的姿勢」把箱子拉近；不拿不同距離的兩種姿勢互比
+          const cmp = Math.abs(Cstoop - Csquat) < 0.05 * Math.max(Cstoop, Csquat) ? '兩種姿勢差不多' : Csquat > Cstoop ? '屈膝反而較高，因為蹲下時臀部往後坐，腰離箱子更遠' : '屈膝較低';
           if (state.H <= REF.Hmin + 1) {
-            insight = `箱子已經貼近身體（H ${Math.round(state.H)} cm）、${state.w} 公斤：彎腰約 ${N(Cstoop)} N、屈膝約 ${N(Csquat)} N。距離是影響負荷最大的因素，保持貼近、減輕重量，比選哪一種姿勢更重要。`;
+            insight = `箱子已經貼近身體（H ${Math.round(state.H)} cm，兩腳跨在箱子兩側）、${state.w} 公斤：彎腰約 ${N(Cstoop)} N、屈膝約 ${N(Csquat)} N，${cmp}。距離和重量才是影響負荷最大的因素，比選哪一種姿勢更重要。`;
           } else {
-            const Cnear = lowBack(state.w, pose(REF.stsqSquat, REF.Hmin, 0)).comp;
+            const Cnear = lowBack(state.w, pose(state.s, REF.Hmin, 0)).comp;
             const rwlNear = niosh(state.w, REF.Hmin, P.D, P.A).RWL;
-            insight = `同樣 H ${Math.round(state.H)} cm、${state.w} 公斤：彎腰約 ${N(Cstoop)} N、屈膝約 ${N(Csquat)} N；屈膝並把箱子拉近到 ${REF.Hmin} cm，降到約 ${N(Cnear)} N，NIOSH 建議重量限值也從 ${n.RWL.toFixed(1)} kg 增加到 ${rwlNear.toFixed(1)} kg。蹲下、背打直的好處，是讓箱子能貼近身體。`;
+            insight = `同樣 H ${Math.round(state.H)} cm、${state.w} 公斤：彎腰約 ${N(Cstoop)} N、屈膝約 ${N(Csquat)} N，${cmp}。用目前的姿勢把箱子拉近到 ${REF.Hmin} cm（兩腳跨在箱子兩側），降到約 ${N(Cnear)} N，NIOSH 建議重量限值也從 ${n.RWL.toFixed(1)} kg 增加到 ${rwlNear.toFixed(1)} kg。距離比姿勢更重要；蹲下的好處，是比較容易把箱子拉到兩腳之間、貼近身體。`;
           }
         }
         $('liftInsight').textContent = insight;
